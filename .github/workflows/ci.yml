@@ -30,6 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t blobfish:dev --build-arg VERSION=${{ github.sha }} .
+      - name: Load NFS kernel modules (NFS test server + client run on the host kernel)
+        run: |
+          sudo modprobe -a nfsd nfs nfsv4
+          lsmod | grep -E '^(nfsd|nfs|nfsv4) '
       - name: GUI end-to-end (incl. NFS)
         run: test/e2e/gui.sh
       - name: Trivy image scan
