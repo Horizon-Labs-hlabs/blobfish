@@ -11,7 +11,7 @@
     <button class="btn primary" type="submit">Entsperren</button>
   </form>
   {{else}}
-  <div class="flash error">Der Master-Key aus der Key-Datei konnte nicht geladen werden. Bitte die Datei (Docker Secret <code>blobfish_master_key</code>) prüfen und den Container neu starten. Details stehen im Container-Log.</div>
+  <div class="flash error">Der Master-Key aus der Key-Datei konnte nicht geladen werden. Bitte die Datei (Docker Secret <code>blobfish_master_key</code>) prüfen: Sie muss existieren, <strong>root gehören und die Rechte 0400 haben</strong> (<code>chown root:root</code>, <code>chmod 400</code>). Danach den Container neu starten. Details stehen im Container-Log.</div>
   {{end}}
   <form method="post" action="/logout">{{template "csrf" .CSRF}}<button class="btn ghost small" type="submit">Abmelden</button></form>
 </div>

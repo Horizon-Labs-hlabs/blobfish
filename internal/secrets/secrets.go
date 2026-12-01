@@ -72,6 +72,9 @@ func LoadKeyFile(path string) ([]byte, error) {
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return nil, fmt.Errorf("master key file %s is not readable: it must be owned by root with mode 0400 (chown root:root, chmod 400): %w", path, err)
+		}
 		return nil, fmt.Errorf("master key file: %w", err)
 	}
 	return ParseKey(raw)
