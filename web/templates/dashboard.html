@@ -1,0 +1,57 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Übersicht</h1>
+{{range $d.Warnings}}<div class="flash warn">{{.}}</div>{{end}}
+
+{{if or (eq $d.NConns 0) (not $d.Repos) (not $d.Jobs)}}
+<section class="card">
+  <h2>Erste Schritte</h2>
+  <ol class="steps">
+    <li class="{{if gt $d.NConns 0}}done{{end}}"><a href="/connections/new">S3-Verbindung anlegen</a> und Buckets als Quelle/Ziel registrieren</li>
+    <li class="{{if $d.Repos}}done{{end}}"><a href="/repositories/new">Backup-Repository einbinden</a> (NFS) und Recovery-Kit sichern</li>
+    <li class="{{if $d.Jobs}}done{{end}}"><a href="/jobs/new">Backup-Job anlegen</a>, Zeitplan &amp; Aufbewahrung festlegen</li>
+    <li>Ersten Lauf manuell starten und unter „Snapshots &amp; Restore“ prüfen</li>
+  </ol>
+</section>
+{{end}}
+
+<section class="grid">
+{{range $d.Repos}}
+  <div class="card stat">
+    <h3><a href="/repositories/{{.R.ID}}">{{.R.Name}}</a> {{if not .Mounted}}<span class="badge muted">nicht eingebunden</span>{{end}}</h3>
+    {{with .Stats}}
+      <div class="kv"><span>Belegt im Repository</span><strong>{{bytes .PhysicalBytes}}</strong></div>
+      <div class="kv"><span>Gesicherte Daten (alle Snapshots)</span><strong>{{bytes .AllLogical}}</strong></div>
+      <div class="kv"><span>Speicherersparnis (Dedup + Kompression)</span><strong>{{ratio .DedupRatio}}</strong></div>
+      <div class="kv"><span>Snapshots</span><strong>{{.Snapshots}}</strong></div>
+      {{if .TotalBytes}}<meter min="0" max="{{.TotalBytes}}" low="{{.TotalBytes}}" high="{{.TotalBytes}}" value="{{.UsedBytes}}" title="Belegung des Speichers"></meter>
+      <div class="kv"><span>Frei auf dem Speicher</span><strong>{{bytes .FreeBytes}} von {{bytes .TotalBytes}}</strong></div>{{end}}
+    {{else}}<p class="muted">Noch keine Statistik.</p>{{end}}
+  </div>
+{{end}}
+</section>
+
+<section class="card">
+  <div class="row"><h2>Backup-Jobs</h2><a class="btn small" href="/jobs/new">+ Job</a></div>
+  <table class="table">
+    <thead><tr><th>Job</th><th>Quelle</th><th>Repository</th><th>Letzter Lauf</th><th>Nächster Lauf</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Jobs}}
+      <tr>
+        <td><a href="/jobs/{{.J.ID}}">{{.J.Name}}</a>{{if not .J.Enabled}} <span class="badge muted">inaktiv</span>{{end}}</td>
+        <td>{{with .Bucket}}{{.ConnName}}: <code>{{.Name}}/{{end}}{{.J.Prefix}}</code></td>
+        <td>{{with .Repo}}{{.Name}}{{end}}</td>
+        <td>{{if .Running}}<span class="badge run">läuft</span>{{else}}{{with .Last}}{{template "status" .Status}} <span class="muted small">{{time .FinishedAt}}</span>{{else}}<span class="muted">–</span>{{end}}{{end}}</td>
+        <td>{{time .J.NextRun}}</td>
+        <td><form method="post" action="/jobs/{{.J.ID}}/run">{{template "csrf" $.CSRF}}<button class="btn small" {{if .Running}}disabled{{end}}>Jetzt sichern</button></form></td>
+      </tr>
+    {{else}}<tr><td colspan="6" class="muted">Keine Jobs.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <div class="row"><h2>Letzte Läufe</h2><a href="/runs">alle anzeigen</a></div>
+  {{template "runrows" $d.Runs}}
+</section>
+{{end}}

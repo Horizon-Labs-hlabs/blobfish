@@ -1,0 +1,28 @@
+{{define "csrf"}}<input type="hidden" name="_csrf" value="{{.}}">{{end}}
+
+{{define "status"}}<span class="badge {{statusClass .}}">{{statusText .}}</span>{{end}}
+
+{{define "runrows"}}
+<table class="table">
+  <thead><tr><th>#</th><th>Art</th><th>Titel</th><th>Status</th><th>Ausgelöst</th><th>Start</th><th>Dauer</th></tr></thead>
+  <tbody>
+  {{range .}}
+    <tr>
+      <td><a href="/runs/{{.ID}}">{{.ID}}</a></td>
+      <td>{{kindText .Kind}}</td>
+      <td><a href="/runs/{{.ID}}">{{.Title}}</a></td>
+      <td>{{template "status" .Status}}{{if .Error}} <span class="muted small" title="{{.Error}}">ⓘ</span>{{end}}</td>
+      <td class="muted">{{.Trigger}}</td>
+      <td>{{time .StartedAt}}</td>
+      <td>{{dur .Duration}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7" class="muted">Noch keine Läufe.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+
+{{define "cronhelp"}}
+<p class="hint">Cron-Format „Minute Stunde Tag Monat Wochentag“, z. B. <code>0 1 * * *</code> (täglich 01:00), <code>0 */6 * * *</code> (alle 6 h), <code>30 2 * * 0</code> (sonntags 02:30), <code>@hourly</code>. Leer = kein Zeitplan.</p>
+{{end}}

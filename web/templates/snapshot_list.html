@@ -1,0 +1,23 @@
+{{define "content"}}
+{{$d := .Data}}
+<p><a href="/snapshots/{{$d.Repo.ID}}">← Quellen in {{$d.Repo.Name}}</a></p>
+<h1>Snapshots von <code>{{$d.Source.Path}}</code></h1>
+<section class="card">
+<table class="table">
+  <thead><tr><th>Zeitpunkt</th><th>Dauer bis</th><th>Objekte</th><th>Größe</th><th>Fehler</th><th>Aufbewahrt wegen</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Snaps}}
+  <tr>
+    <td>{{time .Start}}</td>
+    <td class="muted">{{time .End}}</td>
+    <td>{{.Files}}</td>
+    <td>{{bytes .Bytes}}</td>
+    <td>{{if .Errors}}<span class="badge warn">{{.Errors}}</span>{{else}}0{{end}}{{if .Incomplete}} <span class="badge err">unvollständig</span>{{end}}</td>
+    <td class="small muted">{{join .Retention ", "}}</td>
+    <td><a class="btn small" href="/snapshots/{{$d.Repo.ID}}/s/{{.ID}}">Durchsuchen &amp; wiederherstellen</a></td>
+  </tr>
+  {{else}}<tr><td colspan="7" class="muted">Keine Snapshots.</td></tr>{{end}}
+  </tbody>
+</table>
+</section>
+{{end}}

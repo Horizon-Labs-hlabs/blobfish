@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="row"><h1>S3-Verbindungen</h1><a class="btn primary" href="/connections/new">+ Verbindung</a></div>
+<p class="muted">Lege S3-Endpoints mit Zugangsdaten einmalig an und registriere Buckets. Je Bucket bestimmst du, ob er als <strong>Backup-Quelle</strong> und/oder als <strong>Restore-Ziel</strong> verwendet werden darf.</p>
+<section class="card">
+  <table class="table">
+    <thead><tr><th>Name</th><th>Endpoint</th><th>Region</th><th>Optionen</th></tr></thead>
+    <tbody>
+    {{range $d.Conns}}
+      <tr>
+        <td><a href="/connections/{{.ID}}">{{.Name}}</a></td>
+        <td><code>{{if .Endpoint}}{{.Endpoint}}{{else}}AWS (Standard){{end}}</code></td>
+        <td>{{.Region}}</td>
+        <td class="small">{{if .PathStyle}}Path-Style {{end}}{{if .CompatMode}}Kompatibilitätsmodus {{end}}{{if .SkipTLSVerify}}<span class="badge err">TLS-Prüfung aus</span>{{end}}</td>
+      </tr>
+    {{else}}<tr><td colspan="4" class="muted">Noch keine Verbindungen.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>Registrierte Buckets</h2>
+  <table class="table">
+    <thead><tr><th>Verbindung</th><th>Bucket</th><th>Quelle</th><th>Restore-Ziel</th></tr></thead>
+    <tbody>
+    {{range $d.Buckets}}
+      <tr><td><a href="/connections/{{.ConnectionID}}">{{.ConnName}}</a></td><td><code>{{.Name}}</code></td>
+      <td>{{if .UseSource}}✔{{else}}–{{end}}</td><td>{{if .UseTarget}}✔{{else}}–{{end}}</td></tr>
+    {{else}}<tr><td colspan="4" class="muted">Keine Buckets registriert.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}

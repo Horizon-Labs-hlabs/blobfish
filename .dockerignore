@@ -1,0 +1,6 @@
+.git
+**/*.md
+!README.md
+deploy/secrets
+test/e2e/data
+*.test

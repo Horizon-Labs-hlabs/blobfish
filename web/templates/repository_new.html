@@ -1,0 +1,52 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Repository einbinden</h1>
+{{with index .Errors "form"}}<div class="flash error">{{.}}</div>{{end}}
+<form method="post" action="/repositories" class="card" autocomplete="off" data-repo-form>
+  {{template "csrf" .CSRF}}
+  <label>Name <input name="name" value="{{.Form.Get "name"}}" required maxlength="100" placeholder="z. B. nas-backup">{{with index .Errors "name"}}<span class="field-err">{{.}}</span>{{end}}</label>
+
+  <fieldset>
+    <legend>Aktion</legend>
+    <label class="check"><input type="radio" name="action" value="create" {{if ne (.Form.Get "action") "connect"}}checked{{end}}> Neues Repository anlegen (Passwort wird automatisch erzeugt)</label>
+    <label class="check"><input type="radio" name="action" value="connect" {{if eq (.Form.Get "action") "connect"}}checked{{end}}> Bestehendes Repository verbinden (Disaster Recovery, Passwort aus dem Recovery-Kit)</label>
+    <label data-show-action="connect">Repository-Passwort <input type="password" name="password" autocomplete="off">{{with index .Errors "password"}}<span class="field-err">{{.}}</span>{{end}}</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Speicher</legend>
+    {{with index .Errors "kind"}}<span class="field-err">{{.}}</span>{{end}}
+    <label class="check"><input type="radio" name="kind" value="nfs" {{if ne (.Form.Get "kind") "local"}}checked{{end}}> NFS-Freigabe {{if not $d.MountdOK}}<span class="badge err">Mount-Helper fehlt</span>{{end}}</label>
+    <label class="check"><input type="radio" name="kind" value="local" {{if eq (.Form.Get "kind") "local"}}checked{{end}}> Lokales Verzeichnis / Docker-Volume (unterhalb von <code>{{$d.LocalRoot}}</code>)</label>
+    <div data-show-kind="nfs">
+      <div class="cols tight">
+        <label>NFS-Server <input name="nfs_server" value="{{.Form.Get "nfs_server"}}" placeholder="nas.local oder 10.0.0.5">{{with index .Errors "nfs_server"}}<span class="field-err">{{.}}</span>{{end}}</label>
+        <label>Export-Pfad <input name="nfs_export" value="{{.Form.Get "nfs_export"}}" placeholder="/volume1/backup">{{with index .Errors "nfs_export"}}<span class="field-err">{{.}}</span>{{end}}</label>
+        <label>NFS-Version
+          <select name="nfs_version">{{$v := .Form.Get "nfs_version"}}
+            <option value="4.2" {{if eq $v "4.2"}}selected{{end}}>4.2</option>
+            <option value="4.1" {{if eq $v "4.1"}}selected{{end}}>4.1</option>
+            <option value="4" {{if eq $v "4"}}selected{{end}}>4.0</option>
+          </select></label>
+      </div>
+      <label>Zusätzliche Mount-Optionen <input name="nfs_options" value="{{.Form.Get "nfs_options"}}" placeholder="z. B. rsize=1048576,wsize=1048576,nconnect=4,sec=krb5p">{{with index .Errors "nfs_options"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <p class="hint">Immer erzwungen: <code>hard,nosuid,nodev,noexec</code>. Der Export muss für UID/GID 10001 beschreibbar sein (z. B. <code>all_squash,anonuid=10001,anongid=10001</code>). Für Verschlüsselung auf dem Transportweg <code>sec=krb5p</code> verwenden – die Backup-Daten selbst sind immer Ende-zu-Ende verschlüsselt.</p>
+    </div>
+    <div data-show-kind="local">
+      <label>Pfad <input name="local_path" value="{{.Form.Get "local_path"}}">{{with index .Errors "local_path"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    </div>
+    <label>Unterverzeichnis für das Repository <input name="subdir" value="{{.Form.Get "subdir"}}">{{with index .Errors "subdir"}}<span class="field-err">{{.}}</span>{{end}}</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Integritätsprüfung &amp; Maintenance</legend>
+    <div class="cols tight">
+      <label>Verifikation (Cron) <input name="verify_schedule" value="{{.Form.Get "verify_schedule"}}">{{with index .Errors "verify_schedule"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <label>Anteil vollständig gelesener Inhalte je Verifikation (%) <input name="verify_percent" type="number" min="0" max="100" step="0.1" value="{{.Form.Get "verify_percent"}}">{{with index .Errors "verify_percent"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <label>Maintenance / Speicherfreigabe (Cron) <input name="maintenance_schedule" value="{{.Form.Get "maintenance_schedule"}}">{{with index .Errors "maintenance_schedule"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    </div>
+    {{template "cronhelp"}}
+  </fieldset>
+  <div class="actions"><button class="btn primary" type="submit">Einbinden</button><a class="btn ghost" href="/repositories">Abbrechen</a></div>
+</form>
+{{end}}

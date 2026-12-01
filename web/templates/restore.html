@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$d := .Data}}{{$i := $d.Info}}
+<h1>Wiederherstellen</h1>
+<form method="post" action="/snapshots/{{$d.Repo.ID}}/s/{{$d.SnapID}}/restore/start" class="card">
+  {{template "csrf" .CSRF}}
+  <input type="hidden" name="path" value="{{$d.Base}}">
+  {{range $d.Items}}<input type="hidden" name="item" value="{{.}}">{{end}}
+  <h2>Auswahl</h2>
+  <p>Snapshot vom <strong>{{time $i.Start}}</strong> aus <code>s3://{{$i.Bucket}}/{{$d.OrigPrefix}}</code></p>
+  {{if $d.Names}}<ul class="small">{{range $d.Names}}<li><code>{{.}}</code></li>{{end}}</ul>{{else}}<p>Der <strong>gesamte Ordner</strong> (inkl. Unterordner).</p>{{end}}
+
+  <h2>Ziel</h2>
+  {{if not $d.Targets}}<div class="flash warn">Kein Bucket als Restore-Ziel freigegeben. Unter <a href="/connections">S3-Verbindungen</a> bei einem Bucket „Ziel“ aktivieren.</div>{{end}}
+  <div class="cols tight">
+    <label>Ziel-Bucket
+      <select name="target_bucket" required>
+        {{range $d.Targets}}<option value="{{.ID}}" {{if eq .ID $d.OrigBucket}}selected{{end}}>{{.ConnName}}: {{.Name}}{{if eq .ID $d.OrigBucket}} (Original){{end}}</option>{{end}}
+      </select></label>
+    <label>Ziel-Prefix <input name="target_prefix" value="{{$d.OrigPrefix}}" placeholder="leer = Bucket-Wurzel"></label>
+  </div>
+  <p class="hint">Vorbelegt ist der Original-Ordner. Für einen Restore „daneben“ z. B. <code>restore-{{$i.Start.Format "2006-01-02"}}/</code> voranstellen. Ausgewählte Objekte und Unterordner werden relativ zum aktuellen Ordner unterhalb des Ziel-Prefix abgelegt.</p>
+
+  <h2>Optionen</h2>
+  <fieldset><legend>Wenn das Objekt am Ziel bereits existiert</legend>
+    <label class="check"><input type="radio" name="conflict" value="skip" checked> überspringen (sicher, nichts wird überschrieben)</label>
+    <label class="check"><input type="radio" name="conflict" value="ifdiff"> nur überschreiben, wenn verschieden (Größe/ETag)</label>
+    <label class="check danger"><input type="radio" name="conflict" value="overwrite"> immer überschreiben</label>
+  </fieldset>
+  <label class="check"><input type="checkbox" name="verify" checked> Nach dem Upload zurücklesen und per SHA-256 prüfen (empfohlen, verdoppelt den Datenverkehr)</label>
+  <label class="check"><input type="checkbox" name="restore_tags"> Objekt-Tags wiederherstellen (falls gesichert)</label>
+  <label class="check"><input type="checkbox" name="dry_run"> Nur Probelauf (zeigt Umfang &amp; Konflikte, schreibt nichts)</label>
+  <label>Parallele Uploads <input type="number" name="parallelism" min="1" max="64" value="8"></label>
+  <div class="actions"><button class="btn primary" type="submit" {{if not $d.Targets}}disabled{{end}}>Restore starten</button>
+    <a class="btn ghost" href="/snapshots/{{$d.Repo.ID}}/s/{{$d.SnapID}}?path={{$d.Base}}">Zurück</a></div>
+</form>
+{{end}}

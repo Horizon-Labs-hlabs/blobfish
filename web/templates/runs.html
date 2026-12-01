@@ -1,0 +1,12 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="row"><h1>Verlauf</h1>
+  <nav class="tabs">
+    <a href="/runs" class="{{if eq $d.Kind ""}}active{{end}}">alle</a>
+    <a href="/runs?kind=backup" class="{{if eq $d.Kind "backup"}}active{{end}}">Backups</a>
+    <a href="/runs?kind=restore" class="{{if eq $d.Kind "restore"}}active{{end}}">Restores</a>
+    <a href="/runs?kind=verify" class="{{if eq $d.Kind "verify"}}active{{end}}">Verifikationen</a>
+    <a href="/runs?kind=maintenance" class="{{if eq $d.Kind "maintenance"}}active{{end}}">Maintenance</a>
+  </nav></div>
+<section class="card">{{template "runrows" $d.Runs}}</section>
+{{end}}

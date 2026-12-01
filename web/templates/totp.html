@@ -1,0 +1,15 @@
+{{define "content"}}
+<div class="card auth">
+  <p class="kicker">Zwei-Faktor</p>
+  <h1>Noch ein Code.</h1>
+  <form method="post" action="/login/totp" autocomplete="off">
+    {{template "csrf" .CSRF}}
+    {{with index .Errors "form"}}<div class="flash error">{{.}}</div>{{end}}
+    <label>6-stelliger Code aus der Authenticator-App
+      <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus autocomplete="one-time-code">
+    </label>
+    <button class="btn primary" type="submit">Bestätigen</button>
+  </form>
+  <form method="post" action="/logout">{{template "csrf" .CSRF}}<button class="btn ghost small" type="submit">Abbrechen</button></form>
+</div>
+{{end}}

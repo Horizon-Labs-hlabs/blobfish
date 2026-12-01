@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Einstellungen</h1>
+<div class="cols">
+<section class="card">
+  <h2>Passwort ändern</h2>
+  <form method="post" action="/settings/password">
+    {{template "csrf" .CSRF}}
+    <label>Aktuelles Passwort <input type="password" name="current" required autocomplete="current-password">{{with index .Errors "current"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    <label>Neues Passwort (min. 12 Zeichen) <input type="password" name="password" required minlength="12" autocomplete="new-password">{{with index .Errors "password"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    <label>Wiederholen <input type="password" name="password2" required minlength="12" autocomplete="new-password">{{with index .Errors "password2"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    <button class="btn primary" type="submit">Ändern (meldet alle anderen Sitzungen ab)</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Zwei-Faktor-Anmeldung (TOTP)</h2>
+  {{if $d.TOTPEnabled}}
+    <p><span class="badge ok">aktiv</span></p>
+    <form method="post" action="/settings/totp/disable">{{template "csrf" .CSRF}}
+      <label>Aktuelles Passwort <input type="password" name="current" required autocomplete="current-password">{{with index .Errors "totpcurrent"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <button class="btn danger small" type="submit">Deaktivieren</button></form>
+  {{else if $d.TOTPSecret}}
+    <p>Diesen Schlüssel in der Authenticator-App manuell eintragen (Typ: zeitbasiert, 6 Stellen, 30 s):</p>
+    <p><code class="secret">{{$d.TOTPSecret}}</code></p>
+    <details><summary>otpauth-URI</summary><code class="small wrap">{{$d.TOTPURI}}</code></details>
+    <form method="post" action="/settings/totp/enable" autocomplete="off">{{template "csrf" .CSRF}}
+      <input type="hidden" name="secret" value="{{$d.TOTPSecret}}">
+      <label>Code aus der App <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>{{with index .Errors "code"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <button class="btn primary" type="submit">Aktivieren</button></form>
+  {{else}}
+    <p class="muted">Schützt den Login zusätzlich mit einem Einmal-Code.</p>
+    <form method="post" action="/settings/totp/start">{{template "csrf" .CSRF}}<button class="btn" type="submit">Einrichten</button></form>
+  {{end}}
+</section>
+</div>
+
+<section class="card">
+  <h2>System</h2>
+  <div class="kv"><span>Schlüsselmodus</span><strong>{{if eq .KeyMode "passphrase"}}Passphrase (Argon2id, Entsperren nach Neustart){{else}}Key-Datei / Docker Secret{{end}}</strong></div>
+  <div class="kv"><span>NFS-Mount-Helper</span>{{if $d.MountdOK}}<span class="badge ok">verfügbar</span>{{else}}<span class="badge muted">nicht verfügbar</span>{{end}}</div>
+  <div class="kv"><span>Datenverzeichnis</span><code>{{$d.Cfg.DataDir}}</code></div>
+  <div class="kv"><span>Lokale Repositories unter</span><code>{{$d.Cfg.LocalRoot}}</code></div>
+  <div class="kv"><span>Max. parallele Läufe</span>{{$d.Cfg.MaxConcurrent}}</div>
+  <div class="kv"><span>Sitzung</span>Inaktivität {{dur $d.Cfg.SessionIdle}} · max. {{dur $d.Cfg.SessionMax}}</div>
+</section>
+
+<section class="card">
+  <h2>Audit-Log (letzte 100)</h2>
+  <table class="table small">
+    <thead><tr><th>Zeit</th><th>Benutzer</th><th>IP</th><th>Aktion</th><th>Details</th></tr></thead>
+    <tbody>{{range $d.Audit}}<tr><td>{{time .TS}}</td><td>{{.Username}}</td><td>{{.IP}}</td><td>{{.Action}}</td><td>{{.Detail}}</td></tr>{{end}}</tbody>
+  </table>
+</section>
+{{end}}

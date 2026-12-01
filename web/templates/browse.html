@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$d := .Data}}{{$i := $d.Info}}
+<p><a href="/snapshots/{{$d.Repo.ID}}/source?{{srcq $i.Source}}">← alle Snapshots dieser Quelle</a></p>
+<h1>Snapshot vom {{time $i.Start}}</h1>
+<p class="muted">Job {{$i.Job}} · {{$i.Files}} Objekte · {{bytes $i.Bytes}} · Snapshot-ID <code>{{$i.ID}}</code></p>
+<nav class="crumbs">
+  {{range $idx, $c := $d.Crumbs}}{{if $idx}} / {{end}}<a href="/snapshots/{{$d.Repo.ID}}/s/{{$i.ID}}?path={{$c.Path}}">{{$c.Name}}</a>{{end}}
+</nav>
+<form method="post" class="card" id="browse">
+  {{template "csrf" .CSRF}}
+  <input type="hidden" name="path" value="{{$d.Path}}">
+  <div class="row toolbar">
+    <span class="muted small">Ordner: <code>{{$d.KeyPrefix}}</code> · Nichts ausgewählt = ganzer aktueller Ordner</span>
+    <span>
+      <button class="btn primary" type="submit" formaction="/snapshots/{{$d.Repo.ID}}/s/{{$i.ID}}/restore">Wiederherstellen …</button>
+      <button class="btn" type="submit" formaction="/snapshots/{{$d.Repo.ID}}/s/{{$i.ID}}/download">Als .tar.gz herunterladen</button>
+    </span>
+  </div>
+  <table class="table browse">
+    <thead><tr><th><input type="checkbox" data-select-all="item" aria-label="alle auswählen"></th><th>Name</th><th>Größe</th><th>Geändert</th><th>Typ</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Entries}}
+      <tr>
+        <td><input type="checkbox" name="item" value="{{.EncName}}"></td>
+        {{if .IsDir}}
+          <td>📁 <a href="/snapshots/{{$d.Repo.ID}}/s/{{$i.ID}}?path={{pathJoin $d.Path .EncName}}">{{.Name}}/</a></td>
+          <td>{{bytes .Size}}{{if .Files}} <span class="muted small">({{.Files}} Obj.)</span>{{end}}</td><td></td><td class="muted">Ordner</td><td></td>
+        {{else}}
+          <td title="{{.Key}}">📄 {{.Name}}</td>
+          <td>{{bytes .Size}}</td>
+          <td class="small">{{time .ModTime}}</td>
+          <td class="small muted">{{.ContentType}}</td>
+          <td><a class="small" href="/snapshots/{{$d.Repo.ID}}/s/{{$i.ID}}/file?path={{pathJoin $d.Path .EncName}}">Download</a></td>
+        {{end}}
+      </tr>
+    {{else}}<tr><td colspan="6" class="muted">Leerer Ordner.</td></tr>{{end}}
+    </tbody>
+  </table>
+</form>
+{{end}}

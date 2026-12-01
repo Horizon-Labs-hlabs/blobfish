@@ -1,0 +1,28 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Snapshots &amp; Restore</h1>
+<nav class="tabs">
+  {{range $d.Repos}}<a href="/snapshots/{{.ID}}" class="{{if $d.Repo}}{{if eq .ID $d.Repo.ID}}active{{end}}{{end}}">{{.Name}}</a>{{else}}<span class="muted">Kein Repository vorhanden.</span>{{end}}
+</nav>
+{{with $d.Error}}<div class="flash error">{{.}}</div>{{end}}
+{{if $d.Repo}}
+<section class="card">
+  <h2>Gesicherte Quellen in „{{$d.Repo.Name}}“</h2>
+  <table class="table">
+    <thead><tr><th>Quelle</th><th>Job</th><th>Snapshots</th><th>Neuester Snapshot</th><th>Größe</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Sources}}
+    <tr>
+      <td><code>s3://{{.Bucket}}/{{.Prefix}}</code></td>
+      <td>{{.Job}}</td>
+      <td><a href="/snapshots/{{$d.Repo.ID}}/source?{{srcq .Source}}">{{.Count}}</a></td>
+      <td>{{time .Latest}}</td>
+      <td>{{bytes .LatestSum}}</td>
+      <td><a class="btn small" href="/snapshots/{{$d.Repo.ID}}/s/{{.LatestID}}">Neuesten durchsuchen</a> <a class="btn small ghost" href="/snapshots/{{$d.Repo.ID}}/source?{{srcq .Source}}">Alle Snapshots</a></td>
+    </tr>
+    {{else}}<tr><td colspan="6" class="muted">Noch keine Snapshots.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+{{end}}

@@ -1,0 +1,37 @@
+# Disaster Recovery
+
+## Szenario A: Container oder `/data` verloren, Repository intakt
+
+1. blobfish neu installieren (README → Schnellstart) und das Setup durchführen.
+2. **Repositories → Repository einbinden → „Bestehendes Repository verbinden“**.
+3. Speicherort (NFS-Server, Export, Unterverzeichnis) und **Repository-Passwort aus dem Recovery-Kit** eintragen.
+4. Unter **S3-Verbindungen** die Verbindung und den Ziel-Bucket neu anlegen (Ziel freigeben).
+5. **Snapshots & Restore** zeigt alle Snapshots wieder an. Die Backup-Jobs sind nicht nötig, um wiederherzustellen.
+
+## Szenario B: Wiederherstellung ganz ohne blobfish
+
+Das Repository ist ein Standard-[kopia](https://kopia.io)-Repository. Getestet mit `kopia/kopia:0.23.1`:
+
+```bash
+mount -t nfs4 nas:/export /mnt/x
+export KOPIA_PASSWORD='<Repository-Passwort aus dem Recovery-Kit>'
+kopia repository connect filesystem --path=/mnt/x/blobfish-repo --readonly
+kopia snapshot list --all
+kopia restore <snapshot-id> /wiederherstellung
+```
+
+Hinweise zur Struktur:
+
+- Jeder Ordner enthält `.blobfish-meta` (JSON) mit dem **Original-S3-Key** und den Metadaten jedes Objekts: Content-Type, Cache-Control, User-Metadata, Tags.
+- Dateinamen sind sicher kodiert: `%XX` steht für ein Byte als Hex (z. B. `%25` = `%`), `%-` für ein leeres Key-Segment (`a//b`), `%2E` für einen führenden Punkt bei `.`/`..`. Das Suffix `%!` markiert ein Objekt, das genauso heißt wie ein „Ordner“.
+- Mit dem Original-Key aus `.blobfish-meta` lassen sich Objekte z. B. per `aws s3 cp` wieder an ihre exakte Position hochladen.
+
+## Szenario C: Master-Key verloren
+
+Gespeicherte S3-Zugangsdaten und Repository-Passwörter sind dann nicht mehr entschlüsselbar. Vorgehen: `/data` neu aufsetzen, Repositories mit dem Recovery-Kit verbinden (Szenario A), S3-Zugangsdaten neu eintragen.
+
+## Regelmäßig üben
+
+- Die Verifikation läuft standardmäßig wöchentlich und liest 5 % der Daten vollständig. Für kritische Daten den Anteil erhöhen oder gelegentlich 100 % fahren.
+- Restores in einen separaten Bucket oder Prefix probehalber durchführen (Probelauf + echter Restore mit SHA-256-Prüfung).
+- Das Recovery-Kit nach jeder Repository-Neuanlage aktualisieren.

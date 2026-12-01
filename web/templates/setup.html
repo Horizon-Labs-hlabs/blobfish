@@ -1,0 +1,41 @@
+{{define "content"}}
+<div class="card auth">
+  <p class="kicker">Ersteinrichtung</p>
+  <h1>Leg los.</h1>
+  <p class="lead">Lege dein Administrator-Konto an. Das Setup-Token steht im Container-Log (<code>docker logs blobfish</code>).</p>
+  <form method="post" action="/setup" autocomplete="off">
+    {{template "csrf" .CSRF}}
+    <label>Setup-Token
+      <input name="token" value="{{.Form.Get "token"}}" required autocomplete="off">
+      {{with index .Errors "token"}}<span class="field-err">{{.}}</span>{{end}}
+    </label>
+    <label>Benutzername
+      <input name="username" value="{{.Form.Get "username"}}" required autocomplete="username">
+      {{with index .Errors "username"}}<span class="field-err">{{.}}</span>{{end}}
+    </label>
+    <label>Passwort (min. 12 Zeichen)
+      <input type="password" name="password" required minlength="12" autocomplete="new-password">
+      {{with index .Errors "password"}}<span class="field-err">{{.}}</span>{{end}}
+    </label>
+    <label>Passwort wiederholen
+      <input type="password" name="password2" required minlength="12" autocomplete="new-password">
+      {{with index .Errors "password2"}}<span class="field-err">{{.}}</span>{{end}}
+    </label>
+    {{if eq .KeyMode "passphrase"}}
+    <fieldset>
+      <legend>Master-Passphrase</legend>
+      <p class="hint">Aus der Passphrase wird per Argon2id der Schlüssel abgeleitet, der alle S3-Zugangsdaten und Repository-Passwörter schützt. Nach jedem Neustart muss blobfish damit entsperrt werden. <strong>Geht sie verloren, sind die gespeicherten Zugangsdaten nicht mehr lesbar</strong> (Backups bleiben mit dem Recovery-Kit wiederherstellbar).</p>
+      <label>Passphrase (min. 16 Zeichen)
+        <input type="password" name="passphrase" required minlength="16" autocomplete="new-password">
+        {{with index .Errors "passphrase"}}<span class="field-err">{{.}}</span>{{end}}
+      </label>
+      <label>Passphrase wiederholen
+        <input type="password" name="passphrase2" required minlength="16" autocomplete="new-password">
+        {{with index .Errors "passphrase2"}}<span class="field-err">{{.}}</span>{{end}}
+      </label>
+    </fieldset>
+    {{end}}
+    <button class="btn primary" type="submit">Einrichten</button>
+  </form>
+</div>
+{{end}}

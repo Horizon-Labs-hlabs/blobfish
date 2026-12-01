@@ -1,0 +1,50 @@
+# Production example. Before the first start:
+#   mkdir -p secrets && docker run --rm blobfish:latest genkey > secrets/master.key && chmod 400 secrets/master.key
+# Keep a copy of secrets/master.key in your password manager (it protects stored S3 credentials).
+services:
+  blobfish:
+    image: blobfish:latest
+    build:
+      context: ..
+    container_name: blobfish
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    environment:
+      TZ: Europe/Berlin
+      BLOBFISH_KEY_MODE: file            # or "passphrase" (unlock in the GUI after each restart)
+      # BLOBFISH_TLS_SANS: backup.example.lan,10.0.0.20
+      # BLOBFISH_MAX_CONCURRENT_RUNS: "2"
+      # BLOBFISH_CACHE_MB: "2048"
+    secrets:
+      - blobfish_master_key
+    volumes:
+      - blobfish-data:/data
+      # optional local repositories (e.g. a mounted disk):
+      # - /srv/backup:/repos
+    tmpfs:
+      - /tmp
+      - /run/blobfish
+      - /mnt/blobfish
+    read_only: true
+    # Least privilege: root in the container only runs the NFS mount helper, the
+    # application itself runs as UID 10001 without capabilities.
+    cap_drop: [ALL]
+    cap_add:
+      - SYS_ADMIN          # NFS mount (only used by the mount helper)
+      - SETUID             # drop to the app user
+      - SETGID
+      - CHOWN              # hand the mount-helper socket to the app user
+      - KILL               # forward signals to the app process
+      - NET_BIND_SERVICE   # NFS "secure" exports require a privileged source port
+    security_opt:
+      - no-new-privileges:true
+      # Docker's default AppArmor profile forbids mount(2). Only needed for NFS repositories:
+      - apparmor:unconfined
+
+secrets:
+  blobfish_master_key:
+    file: ./secrets/master.key
+
+volumes:
+  blobfish-data:

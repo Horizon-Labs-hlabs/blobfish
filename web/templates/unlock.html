@@ -1,0 +1,18 @@
+{{define "content"}}
+<div class="card auth">
+  <p class="kicker">Gesperrt</p>
+  <h1>blobfish entsperren</h1>
+  {{if eq .KeyMode "passphrase"}}
+  <p class="lead">Die gespeicherten Zugangsdaten sind verschlüsselt. Bitte die Master-Passphrase eingeben. Geplante Sicherungen laufen erst nach dem Entsperren.</p>
+  <form method="post" action="/unlock" autocomplete="off">
+    {{template "csrf" .CSRF}}
+    {{with index .Errors "form"}}<div class="flash error">{{.}}</div>{{end}}
+    <label>Master-Passphrase <input type="password" name="passphrase" required autofocus autocomplete="off"></label>
+    <button class="btn primary" type="submit">Entsperren</button>
+  </form>
+  {{else}}
+  <div class="flash error">Der Master-Key aus der Key-Datei konnte nicht geladen werden. Bitte die Datei (Docker Secret <code>blobfish_master_key</code>) prüfen und den Container neu starten. Details stehen im Container-Log.</div>
+  {{end}}
+  <form method="post" action="/logout">{{template "csrf" .CSRF}}<button class="btn ghost small" type="submit">Abmelden</button></form>
+</div>
+{{end}}

@@ -1,0 +1,13 @@
+{{define "content"}}
+<div class="card auth">
+  <p class="kicker">Anmelden</p>
+  <h1>Willkommen zurück.</h1>
+  <form method="post" action="/login">
+    {{template "csrf" .CSRF}}
+    {{with index .Errors "form"}}<div class="flash error">{{.}}</div>{{end}}
+    <label>Benutzername <input name="username" value="{{.Form.Get "username"}}" required autofocus autocomplete="username"></label>
+    <label>Passwort <input type="password" name="password" required autocomplete="current-password"></label>
+    <button class="btn primary" type="submit">Anmelden</button>
+  </form>
+</div>
+{{end}}

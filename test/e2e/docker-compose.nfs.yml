@@ -1,0 +1,12 @@
+# Adds an NFSv4 server for end-to-end tests of NFS repositories (requires privileged mode for nfsd).
+services:
+  nfs:
+    image: erichough/nfs-server@sha256:784ef30907aa318b8324c4c49bd258b11a740ab0eea9f09b5ccf9df378fa77ca
+    privileged: true
+    environment:
+      NFS_EXPORT_0: "/export *(rw,sync,no_subtree_check,all_squash,anonuid=10001,anongid=10001,fsid=0)"
+      NFS_DISABLE_VERSION_3: "true"
+    volumes:
+      - nfs-export:/export
+volumes:
+  nfs-export:

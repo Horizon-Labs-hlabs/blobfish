@@ -1,0 +1,6 @@
+/blobfish
+*.test
+deploy/secrets/
+test/e2e/data/
+sbom.spdx.json
+.DS_Store

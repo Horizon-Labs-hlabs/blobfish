@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$d := .Data}}{{$j := $d.J}}
+<div class="row"><h1>{{if $j.ID}}Backup-Job „{{$j.Name}}“{{else}}Neuer Backup-Job{{end}}</h1>
+{{if $j.ID}}<form method="post" action="/jobs/{{$j.ID}}/run">{{template "csrf" .CSRF}}<button class="btn primary">Jetzt sichern</button></form>{{end}}</div>
+{{if not $d.Buckets}}<div class="flash warn">Kein Bucket als Backup-Quelle freigegeben. <a href="/connections">S3-Verbindungen</a> öffnen.</div>{{end}}
+{{if not $d.Repos}}<div class="flash warn">Noch kein Repository vorhanden. <a href="/repositories/new">Repository einbinden</a>.</div>{{end}}
+<form method="post" action="{{if $j.ID}}/jobs/{{$j.ID}}{{else}}/jobs{{end}}" class="card">
+  {{template "csrf" .CSRF}}
+  <div class="cols tight">
+    <label>Name <input name="name" value="{{$j.Name}}" required maxlength="100">{{with index .Errors "name"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    <label class="check"><input type="checkbox" name="enabled" {{if $j.Enabled}}checked{{end}}> aktiv (Zeitplan wird ausgeführt)</label>
+  </div>
+  <fieldset><legend>Quelle → Ziel</legend>
+    <div class="cols tight">
+      <label>Quell-Bucket
+        <select name="bucket_id" required><option value="">– wählen –</option>
+        {{range $d.Buckets}}<option value="{{.ID}}" {{if eq .ID $j.BucketID}}selected{{end}}>{{.ConnName}}: {{.Name}}</option>{{end}}
+        </select>{{with index .Errors "bucket_id"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <label>Prefix (Ordner) im Bucket <input name="prefix" value="{{$j.Prefix}}" placeholder="leer = ganzer Bucket, z. B. daten/2026/">{{with index .Errors "prefix"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <label>Repository
+        <select name="repository_id" required {{if $j.ID}}disabled{{end}}><option value="">– wählen –</option>
+        {{range $d.Repos}}<option value="{{.ID}}" {{if eq .ID $j.RepositoryID}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>{{if $j.ID}}<input type="hidden" name="repository_id" value="{{$j.RepositoryID}}">{{end}}
+        {{with index .Errors "repository_id"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    </div>
+    <div class="cols tight">
+      <label>Nur einschließen (Muster, eins pro Zeile) <textarea name="includes" rows="3" placeholder="**/*.pdf">{{$j.Includes}}</textarea>{{with index .Errors "includes"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <label>Ausschließen (Muster, eins pro Zeile) <textarea name="excludes" rows="3" placeholder="tmp/**&#10;**/*.log">{{$j.Excludes}}</textarea>{{with index .Errors "excludes"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    </div>
+    <p class="hint">Muster relativ zum Prefix: <code>*</code> innerhalb eines Ordners, <code>**</code> über Ordnergrenzen, <code>?</code> ein Zeichen.</p>
+  </fieldset>
+
+  <fieldset><legend>Zeitplan</legend>
+    <label>Cron-Ausdruck <input name="schedule" value="{{$j.Schedule}}" placeholder="0 1 * * *">{{with index .Errors "schedule"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    {{template "cronhelp"}}
+    {{if $j.NextRun}}<p class="small">Nächster Lauf: <strong>{{time $j.NextRun}}</strong></p>{{end}}
+  </fieldset>
+
+  <fieldset><legend>Aufbewahrung (Retention, GFS)</legend>
+    {{with index .Errors "retention"}}<span class="field-err">{{.}}</span>{{end}}
+    <div class="cols six">
+      <label>letzte <input type="number" name="keep_latest" min="0" value="{{$j.KeepLatest}}"></label>
+      <label>stündlich <input type="number" name="keep_hourly" min="0" value="{{$j.KeepHourly}}"></label>
+      <label>täglich <input type="number" name="keep_daily" min="0" value="{{$j.KeepDaily}}"></label>
+      <label>wöchentlich <input type="number" name="keep_weekly" min="0" value="{{$j.KeepWeekly}}"></label>
+      <label>monatlich <input type="number" name="keep_monthly" min="0" value="{{$j.KeepMonthly}}"></label>
+      <label>jährlich <input type="number" name="keep_annual" min="0" value="{{$j.KeepAnnual}}"></label>
+    </div>
+    <p class="hint">Ein Snapshot bleibt erhalten, solange ihn mindestens eine Regel behält. Abgelaufene Snapshots werden nach jedem Backup entfernt. Der Speicher wird bei der nächsten Full-Maintenance freigegeben, aber nur für Daten, die kein anderer Snapshot mehr referenziert.</p>
+  </fieldset>
+
+  <fieldset><legend>Leistung &amp; Optionen</legend>
+    <div class="cols tight">
+      <label>Kompression
+        <select name="compression">
+          {{range $c := (list "zstd" "zstd-fastest" "zstd-better-compression" "s2-default" "none")}}<option value="{{$c}}" {{if eq $c $j.Compression}}selected{{end}}>{{$c}}</option>{{end}}
+        </select>{{with index .Errors "compression"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <label>Parallele Objekte <input type="number" name="parallelism" min="1" max="64" value="{{$j.Parallelism}}">{{with index .Errors "parallelism"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <label class="check"><input type="checkbox" name="backup_tags" {{if $j.BackupTags}}checked{{end}}> Objekt-Tags mitsichern (+1 Request je geändertem Objekt)</label>
+    </div>
+  </fieldset>
+  <div class="actions"><button class="btn primary" type="submit">Speichern</button><a class="btn ghost" href="/jobs">Zurück</a></div>
+</form>
+
+{{if $j.ID}}
+<section class="card">
+  <h2>Läufe</h2>
+  {{template "runrows" $d.Runs}}
+  <form method="post" action="/jobs/{{$j.ID}}/delete" data-confirm="Job löschen? Vorhandene Snapshots bleiben erhalten.">{{template "csrf" .CSRF}}<button class="btn danger small">Job löschen</button></form>
+</section>
+{{end}}
+{{end}}

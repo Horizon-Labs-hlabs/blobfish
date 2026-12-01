@@ -1,0 +1,95 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}{{$r := $v.R}}
+<div class="row"><h1>Repository „{{$r.Name}}“</h1>
+  <a class="btn" href="/snapshots/{{$r.ID}}">Snapshots durchsuchen</a></div>
+
+{{if not $r.KitConfirmed}}
+<section class="card alert">
+  <h2>⚠ Recovery-Kit sichern</h2>
+  <p>Das Recovery-Kit enthält das Repository-Passwort. <strong>Ohne dieses Passwort ist eine Wiederherstellung nach Verlust des blobfish-Containers bzw. von <code>/data</code> unmöglich.</strong> Herunterladen, ausdrucken oder im Passwort-Manager ablegen – getrennt vom Backup.</p>
+  <div class="cols tight">
+    <form method="post" action="/repositories/{{$r.ID}}/kit">{{template "csrf" .CSRF}}
+      <label>Aktuelles Login-Passwort zur Bestätigung <input type="password" name="current" required autocomplete="current-password"></label>
+      <button class="btn primary" type="submit">Recovery-Kit herunterladen</button></form>
+    <form method="post" action="/repositories/{{$r.ID}}/kit/confirm" data-confirm="Hast du das Recovery-Kit sicher und getrennt vom Backup aufbewahrt?">{{template "csrf" .CSRF}}
+      <button class="btn" type="submit">Ich habe das Recovery-Kit sicher aufbewahrt</button></form>
+  </div>
+</section>
+{{end}}
+
+<div class="cols">
+<section class="card">
+  <h2>Speicher</h2>
+  <div class="kv"><span>Speicherort</span><code>{{$v.Location}}</code></div>
+  <div class="kv"><span>Status</span>{{if $v.Mounted}}<span class="badge ok">eingebunden</span>{{else}}<span class="badge muted">nicht eingebunden</span>{{end}}</div>
+  {{with $v.Stats}}
+  <div class="kv"><span>Belegt im Repository</span><strong>{{bytes .PhysicalBytes}}</strong> <span class="muted">({{.Blobs}} Dateien)</span></div>
+  <div class="kv"><span>Neueste Snapshots (logisch)</span><strong>{{bytes .LatestLogical}}</strong></div>
+  <div class="kv"><span>Alle Snapshots (logisch)</span><strong>{{bytes .AllLogical}}</strong></div>
+  <div class="kv"><span>Ersparnis durch Dedup + Kompression</span><strong>{{ratio .DedupRatio}}</strong></div>
+  <div class="kv"><span>Snapshots / Quellen</span><strong>{{.Snapshots}} / {{.Sources}}</strong></div>
+  {{if .TotalBytes}}<div class="kv"><span>Freier Speicher</span><strong>{{bytes .FreeBytes}} von {{bytes .TotalBytes}}</strong></div>{{end}}
+  <div class="kv"><span>Format</span><span class="small">v{{.FormatVersion}} · {{.FormatHash}} · {{.FormatEncrypt}} · {{.FormatSplitter}}{{if .FormatECC}} · ECC {{.FormatECC}}{{end}}</span></div>
+  {{if .MaintenanceInfo}}<div class="kv"><span>Maintenance</span><span class="small">{{.MaintenanceInfo}}</span></div>{{end}}
+  <div class="kv"><span>Stand</span><span class="small">{{time .ComputedAt}}</span></div>
+  {{else}}<p class="muted">Keine Statistik vorhanden.</p>{{end}}
+  <div class="actions">
+    <form method="post" action="/repositories/{{$r.ID}}/stats">{{template "csrf" .CSRF}}<button class="btn small">Statistik aktualisieren</button></form>
+    {{if eq $r.Kind "nfs"}}
+      {{if $v.Mounted}}<form method="post" action="/repositories/{{$r.ID}}/unmount">{{template "csrf" .CSRF}}<button class="btn small ghost">Aushängen</button></form>
+      {{else}}<form method="post" action="/repositories/{{$r.ID}}/mount">{{template "csrf" .CSRF}}<button class="btn small">Einbinden</button></form>{{end}}
+    {{end}}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Integrität &amp; Speicherfreigabe</h2>
+  <p class="muted small">Die <strong>Verifikation</strong> prüft, dass jeder Snapshot vollständig ist und alle referenzierten Daten vorhanden sind. Zusätzlich wird ein Anteil der Inhalte vollständig gelesen, entschlüsselt und authentifiziert. Die <strong>Maintenance</strong> entfernt Daten abgelaufener Snapshots (Retention) mit Sicherheitsabstand und gibt Speicher frei.</p>
+  <form method="post" action="/repositories/{{$r.ID}}/verify" class="inline-form">{{template "csrf" .CSRF}}
+    <label>Inhalte lesen (%) <input type="number" name="percent" min="0" max="100" step="0.1" value="{{$r.VerifyPercent}}"></label>
+    <button class="btn" type="submit">Jetzt verifizieren</button></form>
+  <form method="post" action="/repositories/{{$r.ID}}/maintenance" class="inline-form">{{template "csrf" .CSRF}}
+    <select name="mode"><option value="auto">automatisch (fällige)</option><option value="quick">quick</option><option value="full">full (Speicher freigeben)</option></select>
+    <button class="btn" type="submit">Maintenance starten</button></form>
+
+  <h3>Zeitpläne</h3>
+  <form method="post" action="/repositories/{{$r.ID}}">{{template "csrf" .CSRF}}
+    <label>Name <input name="name" value="{{$r.Name}}" maxlength="100"></label>
+    <div class="cols tight">
+      <label>Verifikation (Cron) <input name="verify_schedule" value="{{$r.VerifySchedule}}"></label>
+      <label>Gelesener Anteil (%) <input type="number" name="verify_percent" min="0" max="100" step="0.1" value="{{$r.VerifyPercent}}"></label>
+      <label>Maintenance (Cron) <input name="maintenance_schedule" value="{{$r.MaintenanceSchedule}}"></label>
+    </div>
+    {{if eq $r.Kind "nfs"}}<label>NFS-Mount-Optionen <input name="nfs_options" value="{{$r.NFSOptions}}"></label>{{end}}
+    <p class="small muted">Nächste Verifikation: {{time $r.NextVerify}} · nächste Maintenance: {{time $r.NextMaintenance}}</p>
+    {{template "cronhelp"}}
+    <button class="btn small" type="submit">Speichern</button>
+  </form>
+</section>
+</div>
+
+<section class="card">
+  <h2>Jobs in diesem Repository</h2>
+  <ul>{{range $d.Jobs}}<li><a href="/jobs/{{.ID}}">{{.Name}}</a></li>{{else}}<li class="muted">keine</li>{{end}}</ul>
+  <h2>Letzte Läufe</h2>
+  {{template "runrows" $d.Runs}}
+</section>
+
+<section class="card">
+  <h2>Sicherheit</h2>
+  <p class="small">Neue Repositories: Format v3, Hash <code>{{$d.Hash}}</code>, Verschlüsselung <code>{{$d.Enc}}</code> (je Inhalt eigener Schlüssel), Content-Defined Chunking <code>{{$d.Splitter}}</code>, Reed-Solomon-Fehlerkorrektur mit {{$d.ECC}} % Overhead, zstd-Kompression.</p>
+  {{if $r.KitConfirmed}}
+  <form method="post" action="/repositories/{{$r.ID}}/kit" class="inline-form">{{template "csrf" .CSRF}}
+    <input type="password" name="current" placeholder="aktuelles Login-Passwort" required autocomplete="current-password">
+    <button class="btn small" type="submit">Recovery-Kit erneut herunterladen</button></form>
+  {{end}}
+  <details>
+    <summary class="danger">Repository-Registrierung entfernen</summary>
+    <p class="small">Entfernt nur die Einbindung in blobfish. Die Backup-Daten auf dem Speicher werden <strong>nicht</strong> gelöscht und können jederzeit wieder verbunden werden (Recovery-Kit nötig!).</p>
+    <form method="post" action="/repositories/{{$r.ID}}/delete" class="inline-form">{{template "csrf" .CSRF}}
+      <input name="confirm_name" placeholder="Name zur Bestätigung" required>
+      <input type="password" name="current" placeholder="aktuelles Login-Passwort" required autocomplete="current-password">
+      <button class="btn danger small" type="submit">Entfernen</button></form>
+  </details>
+</section>
+{{end}}

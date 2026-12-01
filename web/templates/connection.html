@@ -1,0 +1,75 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Conn}}
+<h1>{{if $c.ID}}S3-Verbindung „{{$c.Name}}“{{else}}Neue S3-Verbindung{{end}}</h1>
+<div class="cols">
+<section class="card">
+  <h2>Verbindung</h2>
+  <form method="post" action="{{if $c.ID}}/connections/{{$c.ID}}{{else}}/connections{{end}}" autocomplete="off">
+    {{template "csrf" .CSRF}}
+    <label>Name <input name="name" value="{{$c.Name}}" required maxlength="100">{{with index .Errors "name"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    <label>Endpoint-URL <input name="endpoint" value="{{$c.Endpoint}}" placeholder="https://s3.example.com (leer = AWS)">{{with index .Errors "endpoint"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    <label>Region <input name="region" value="{{$c.Region}}" placeholder="us-east-1"></label>
+    <label>Access Key ID <input name="access_key" autocomplete="off" {{if $d.HasCreds}}placeholder="•••••• gespeichert – leer lassen zum Beibehalten"{{end}}>{{with index .Errors "access_key"}}<span class="field-err">{{.}}</span>{{end}}</label>
+    <label>Secret Access Key <input type="password" name="secret_key" autocomplete="new-password" {{if $d.HasCreds}}placeholder="•••••• gespeichert – leer lassen zum Beibehalten"{{end}}></label>
+    <p class="hint">Zugangsdaten werden verschlüsselt (XChaCha20-Poly1305) gespeichert und nie wieder angezeigt.</p>
+    <label class="check"><input type="checkbox" name="path_style" {{if $c.PathStyle}}checked{{end}}> Path-Style-Adressierung (MinIO, Ceph, Garage, SeaweedFS …)</label>
+    <label class="check"><input type="checkbox" name="compat_mode" {{if $c.CompatMode}}checked{{end}}> Kompatibilitätsmodus für Nicht-AWS-Speicher (Content-MD5 statt SHA-256-Prüfsummen-Header)</label>
+    <details {{if or $c.CAPEM $c.SkipTLSVerify}}open{{end}}>
+      <summary>TLS-Optionen</summary>
+      <label>Eigene CA (PEM) <textarea name="ca_pem" rows="4" placeholder="-----BEGIN CERTIFICATE-----">{{$c.CAPEM}}</textarea></label>
+      <label class="check danger"><input type="checkbox" name="skip_tls_verify" {{if $c.SkipTLSVerify}}checked{{end}}> TLS-Zertifikat NICHT prüfen (unsicher, nur für Tests)</label>
+    </details>
+    <div class="actions"><button class="btn primary" type="submit">Speichern</button><a class="btn ghost" href="/connections">Zurück</a></div>
+  </form>
+  {{if $c.ID}}
+  <form method="post" action="/connections/{{$c.ID}}/delete" data-confirm="Verbindung wirklich löschen?">
+    {{template "csrf" .CSRF}}<button class="btn danger small" type="submit">Verbindung löschen</button>
+  </form>
+  {{end}}
+</section>
+
+{{if $c.ID}}
+<section class="card">
+  <h2>Buckets</h2>
+  <form method="post" action="/connections/{{$c.ID}}/test">{{template "csrf" .CSRF}}<button class="btn" type="submit">Verbindung testen &amp; Buckets auflisten</button></form>
+  {{if $d.TestError}}<div class="flash warn">Bucket-Liste nicht verfügbar: {{$d.TestError}}<br><span class="small">Das ist normal, wenn die Zugangsdaten kein ListBuckets dürfen – Buckets dann unten manuell eintragen.</span></div>{{end}}
+  {{if $d.Discovered}}
+  <form method="post" action="/connections/{{$c.ID}}/buckets" class="discover">
+    {{template "csrf" .CSRF}}
+    <div class="flash ok">Verbindung erfolgreich.</div>
+    <div class="checklist">{{range $d.Discovered}}<label class="check"><input type="checkbox" name="bucket" value="{{.}}"> <code>{{.}}</code></label>{{end}}</div>
+    <label class="check"><input type="checkbox" name="use_source" checked> als Backup-Quelle</label>
+    <label class="check"><input type="checkbox" name="use_target"> als Restore-Ziel</label>
+    <button class="btn primary" type="submit">Ausgewählte registrieren</button>
+  </form>
+  {{end}}
+  <form method="post" action="/connections/{{$c.ID}}/buckets" class="inline-form">
+    {{template "csrf" .CSRF}}
+    <input name="manual" placeholder="Bucket-Name manuell" maxlength="63">
+    <label class="check"><input type="checkbox" name="use_source" checked> Quelle</label>
+    <label class="check"><input type="checkbox" name="use_target"> Ziel</label>
+    <button class="btn" type="submit">Hinzufügen</button>
+  </form>
+  <table class="table">
+    <thead><tr><th>Bucket</th><th>Quelle</th><th>Restore-Ziel</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Buckets}}
+      <tr>
+        <td><code>{{.Name}}</code></td>
+        <td colspan="2">
+          <form method="post" action="/buckets/{{.ID}}" class="inline-form">
+            {{template "csrf" $.CSRF}}
+            <label class="check"><input type="checkbox" name="use_source" {{if .UseSource}}checked{{end}}> Quelle</label>
+            <label class="check"><input type="checkbox" name="use_target" {{if .UseTarget}}checked{{end}}> Ziel</label>
+            <button class="btn small" type="submit">Übernehmen</button>
+          </form>
+        </td>
+        <td><form method="post" action="/buckets/{{.ID}}/delete" data-confirm="Bucket-Registrierung entfernen? (Daten im Bucket bleiben unverändert)">{{template "csrf" $.CSRF}}<button class="btn small ghost" type="submit">Entfernen</button></form></td>
+      </tr>
+    {{else}}<tr><td colspan="4" class="muted">Noch keine Buckets registriert.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+</div>
+{{end}}

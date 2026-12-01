@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#05100e">
+<title>{{.Title}} · blobfish</title>
+<link rel="preload" href="/static/fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/brand/favicon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png">
+<script src="/static/app.js" defer></script>
+</head>
+<body class="{{if .Bare}}bare{{end}}">
+{{if not .Bare}}
+<header class="top">
+  <a class="brand" href="/" aria-label="blobfish – zur Übersicht">
+    <picture>
+      <source srcset="/static/brand/blobfish-lockup-light.png" media="(prefers-color-scheme: dark)">
+      <img src="/static/brand/blobfish-lockup.png" alt="blobfish – Backup for S3" width="186" height="40">
+    </picture>
+  </a>
+  <nav aria-label="Hauptnavigation">
+    <a href="/" class="{{if eq .Nav "dashboard"}}active{{end}}">Übersicht</a>
+    <a href="/connections" class="{{if eq .Nav "connections"}}active{{end}}">S3-Verbindungen</a>
+    <a href="/repositories" class="{{if eq .Nav "repositories"}}active{{end}}">Repositories</a>
+    <a href="/jobs" class="{{if eq .Nav "jobs"}}active{{end}}">Backup-Jobs</a>
+    <a href="/snapshots" class="{{if eq .Nav "snapshots"}}active{{end}}">Snapshots &amp; Restore</a>
+    <a href="/runs" class="{{if eq .Nav "runs"}}active{{end}}">Verlauf</a>
+    <a href="/settings" class="{{if eq .Nav "settings"}}active{{end}}">Einstellungen</a>
+  </nav>
+  <form method="post" action="/logout" class="logout">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <span class="muted">{{if .User}}{{.User.Username}}{{end}}</span>
+    <button class="btn small" type="submit">Abmelden</button>
+  </form>
+</header>
+{{end}}
+<main>
+  {{if .Bare}}
+  <div class="hero-logo" aria-hidden="true">
+    <span class="bubble b1"></span><span class="bubble bubble--ring b2"></span><span class="bubble b3"></span>
+    <span class="bubble b4"></span><span class="bubble b5"></span><span class="bubble bubble--ring b6"></span>
+    <img src="/static/brand/blobfish-lockup-light.png" alt="" width="360" height="78">
+  </div>
+  {{end}}
+  {{if and .Locked (not .Bare)}}<div class="flash error">blobfish ist gesperrt – Secrets nicht verfügbar.</div>{{end}}
+  {{range .Flash}}<div class="flash {{.Kind}}">{{.Msg}}</div>{{end}}
+  {{template "content" .}}
+  {{if .Bare}}<p class="byline">Ein Produkt von <a href="https://hlabs.biz" rel="noopener noreferrer" target="_blank">Horizon Labs</a></p>{{end}}
+</main>
+<footer class="foot">
+  <span>blobfish {{.Version}} — Backup for S3 · Daten verschlüsselt mit AES-256-GCM</span>
+  <span>© 2026 Horizon Labs · <a href="https://hlabs.biz" rel="noopener noreferrer" target="_blank">hlabs.biz</a></span>
+</footer>
+</body>
+</html>

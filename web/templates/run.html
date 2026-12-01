@@ -1,0 +1,86 @@
+{{define "live"}}
+{{if .Active}}
+<div class="live">
+  <span class="badge run">läuft seit {{.Elapsed}}</span>
+  {{if eq .Kind "backup"}}
+    <div class="kv"><span>Neu gelesen / gehasht</span><strong>{{.HashedFiles}} Objekte · {{bytes .HashedBytes}}</strong></div>
+    <div class="kv"><span>Unverändert (übernommen ohne Download)</span><strong>{{.CachedFiles}} Objekte · {{bytes .CachedBytes}}</strong></div>
+    <div class="kv"><span>Neu ins Repository geschrieben</span><strong>{{bytes .UploadedBytes}}</strong></div>
+    <div class="kv"><span>Fehler</span><strong>{{.Errors}}</strong></div>
+    <div class="kv"><span>Aktueller Ordner</span><code class="small">{{.CurrentDir}}</code></div>
+  {{else if eq .Kind "restore"}}
+    <progress max="{{.Files}}" value="{{.Done}}"></progress>
+    <div class="kv"><span>Objekte</span><strong>{{.Done}} / {{.Files}}</strong></div>
+    <div class="kv"><span>Daten</span><strong>{{bytes .DoneBytes}} / {{bytes .Bytes}}</strong></div>
+    <div class="kv"><span>Fehlgeschlagen</span><strong>{{.Failed}}</strong></div>
+  {{else}}<p class="muted">Bitte warten …</p>{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "content"}}
+{{$v := .Data}}{{$r := $v.Run}}
+<div class="row"><h1>{{$r.Title}}</h1>
+  {{if $r.Active}}<form method="post" action="/runs/{{$r.ID}}/cancel" data-confirm="Lauf abbrechen?">{{template "csrf" .CSRF}}<button class="btn danger">Abbrechen</button></form>{{end}}</div>
+<section class="card">
+  <div class="kv"><span>Status</span>{{template "status" $r.Status}}</div>
+  <div class="kv"><span>Art</span>{{kindText $r.Kind}} ({{$r.Trigger}})</div>
+  <div class="kv"><span>Eingereiht / Start / Ende</span>{{time $r.QueuedAt}} / {{time $r.StartedAt}} / {{time $r.FinishedAt}}</div>
+  <div class="kv"><span>Dauer</span>{{dur $r.Duration}}</div>
+  {{if $r.Error}}<div class="flash error">{{$r.Error}}</div>{{end}}
+  {{if $r.JobID}}<div class="kv"><span>Job</span><a href="/jobs/{{deref $r.JobID}}">öffnen</a></div>{{end}}
+  {{if $r.SnapshotID}}<div class="kv"><span>Snapshot</span><a href="/snapshots/{{deref $r.RepositoryID}}/s/{{$r.SnapshotID}}"><code>{{$r.SnapshotID}}</code> durchsuchen</a></div>{{end}}
+  <div id="live" {{if $r.Active}}data-poll="/runs/{{$r.ID}}/live"{{end}}>{{template "live" $v.Live}}</div>
+</section>
+
+{{if and $v.Backup (not $r.Active)}}{{with $v.Backup}}{{if .SnapshotID}}
+<section class="card">
+  <h2>Ergebnis</h2>
+  <div class="grid">
+    <div class="kv"><span>Objekte im Snapshot</span><strong>{{.Files}}</strong></div>
+    <div class="kv"><span>Gesamtgröße</span><strong>{{bytes .TotalBytes}}</strong></div>
+    <div class="kv"><span>Neu/geändert gelesen</span><strong>{{.HashedFiles}} · {{bytes .HashedBytes}}</strong></div>
+    <div class="kv"><span>Unverändert übernommen</span><strong>{{.CachedFiles}} · {{bytes .CachedBytes}}</strong></div>
+    <div class="kv"><span>Neue Daten im Repository</span><strong>{{bytes .UploadedBytes}}</strong></div>
+    <div class="kv"><span>S3-Requests (LIST/HEAD/GET)</span><strong>{{.S3Lists}} / {{.S3Heads}} / {{.S3Gets}}</strong></div>
+    <div class="kv"><span>Aus S3 gelesen</span><strong>{{bytes .S3BytesRead}}</strong></div>
+    <div class="kv"><span>Ausgeschlossen</span><strong>{{.Excluded}}</strong></div>
+    <div class="kv"><span>Fehler (übersprungene Objekte)</span><strong>{{.IgnoredErrors}}</strong></div>
+    <div class="kv"><span>Durch Retention entfernte Snapshots</span><strong>{{.ExpiredSnaps}}</strong></div>
+  </div>
+</section>
+{{end}}{{end}}{{end}}
+
+{{if and $v.Restore (not $r.Active)}}{{with $v.Restore}}
+<section class="card">
+  <h2>Ergebnis{{if .DryRun}} (Probelauf – nichts geschrieben){{end}}</h2>
+  <div class="grid">
+    <div class="kv"><span>Objekte in Auswahl</span><strong>{{.Files}} · {{bytes .Bytes}}</strong></div>
+    <div class="kv"><span>Hochgeladen</span><strong>{{.Uploaded}} · {{bytes .UploadedBytes}}</strong></div>
+    <div class="kv"><span>Nach Upload verifiziert</span><strong>{{.Verified}}</strong></div>
+    <div class="kv"><span>Am Ziel bereits vorhanden</span><strong>{{.Existing}}</strong></div>
+    <div class="kv"><span>Übersprungen</span><strong>{{.Skipped}}</strong></div>
+    <div class="kv"><span>Fehlgeschlagen</span><strong>{{.Failed}}</strong></div>
+  </div>
+  {{if .FailedPaths}}
+  <form method="post" action="/runs/{{$r.ID}}/retry">{{template "csrf" $.CSRF}}<button class="btn primary">Fehlgeschlagene Objekte erneut wiederherstellen</button></form>
+  {{end}}
+</section>
+{{end}}{{end}}
+
+{{if and $v.Verify (not $r.Active)}}{{with $v.Verify}}
+<section class="card">
+  <h2>Ergebnis</h2>
+  <div class="kv"><span>Geprüfte Snapshots</span><strong>{{.Snapshots}}</strong></div>
+  <div class="kv"><span>Geprüfte Objekte (Existenz)</span><strong>{{.ProcessedObjs}}</strong></div>
+  <div class="kv"><span>Vollständig gelesen &amp; authentifiziert</span><strong>{{.ReadFiles}} Dateien · {{bytes .ReadBytes}} ({{.Percent}} %)</strong></div>
+  <div class="kv"><span>Fehler</span><strong>{{.Errors}}</strong></div>
+</section>
+{{end}}{{end}}
+
+<section class="card">
+  <h2>Protokoll</h2>
+  <pre class="log">{{range $v.Logs}}<span class="lvl-{{.Level}}">{{time .TS}} [{{.Level}}] {{.Msg}}</span>
+{{else}}keine Einträge{{end}}</pre>
+</section>
+{{end}}

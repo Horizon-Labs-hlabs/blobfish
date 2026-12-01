@@ -1,0 +1,22 @@
+{{define "content"}}
+<div class="row"><h1>Backup-Jobs</h1><a class="btn primary" href="/jobs/new">+ Job</a></div>
+<section class="card">
+<table class="table">
+  <thead><tr><th>Job</th><th>Quelle</th><th>Repository</th><th>Zeitplan</th><th>Aufbewahrung</th><th>Letzter Lauf</th><th>Nächster Lauf</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data}}
+  <tr>
+    <td><a href="/jobs/{{.J.ID}}">{{.J.Name}}</a>{{if not .J.Enabled}} <span class="badge muted">inaktiv</span>{{end}}</td>
+    <td>{{with .Bucket}}{{.ConnName}}: <code>{{.Name}}/{{end}}{{.J.Prefix}}</code></td>
+    <td>{{with .Repo}}<a href="/repositories/{{.ID}}">{{.Name}}</a>{{end}}</td>
+    <td><code>{{if .J.Schedule}}{{.J.Schedule}}{{else}}manuell{{end}}</code></td>
+    <td class="small">{{.J.KeepLatest}} letzte · {{.J.KeepDaily}} täglich · {{.J.KeepWeekly}} wöchentlich · {{.J.KeepMonthly}} monatlich · {{.J.KeepAnnual}} jährlich</td>
+    <td>{{if .Running}}<span class="badge run">läuft</span>{{else}}{{with .Last}}<a href="/runs/{{.ID}}">{{template "status" .Status}}</a>{{else}}–{{end}}{{end}}</td>
+    <td>{{time .J.NextRun}}</td>
+    <td><form method="post" action="/jobs/{{.J.ID}}/run">{{template "csrf" $.CSRF}}<button class="btn small" {{if .Running}}disabled{{end}}>Jetzt sichern</button></form></td>
+  </tr>
+  {{else}}<tr><td colspan="8" class="muted">Noch keine Jobs.</td></tr>{{end}}
+  </tbody>
+</table>
+</section>
+{{end}}

@@ -1,0 +1,419 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/blobfish/blobfish/internal/app"
+	"github.com/blobfish/blobfish/internal/engine"
+	"github.com/blobfish/blobfish/internal/s3fs"
+	"github.com/blobfish/blobfish/internal/store"
+)
+
+type jobRow struct {
+	J       *store.Job
+	Bucket  *store.Bucket
+	Repo    *store.Repository
+	Last    *store.Run
+	Running bool
+}
+
+func (s *Server) jobRows(r *http.Request) ([]jobRow, error) {
+	ctx := r.Context()
+	jobs, err := s.A.Store.ListJobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []jobRow
+	for _, j := range jobs {
+		row := jobRow{J: j, Running: s.A.Runner.ActiveForJob(j.ID)}
+		row.Bucket, _ = s.A.Store.GetBucket(ctx, j.BucketID)
+		row.Repo, _ = s.A.Store.GetRepository(ctx, j.RepositoryID)
+		row.Last, _ = s.A.Store.LastRunForJob(ctx, j.ID)
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	rows, err := s.jobRows(r)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	repos, _ := s.A.Store.ListRepositories(ctx)
+	var rvs []*repoView
+	var warnings []string
+	for _, rp := range repos {
+		rvs = append(rvs, s.repoView(ctx, rp))
+		if !rp.KitConfirmed {
+			warnings = append(warnings, "Recovery-Kit für Repository „"+rp.Name+"“ wurde noch nicht als sicher aufbewahrt bestätigt.")
+		}
+		if rp.Kind == "nfs" && !s.A.Mounter.Available() {
+			warnings = append(warnings, "NFS-Repository „"+rp.Name+"“: Mount-Helper nicht verfügbar (cap_add: SYS_ADMIN?).")
+		}
+	}
+	for _, row := range rows {
+		if row.Last != nil && row.Last.Status == store.RunFailed && row.J.Enabled {
+			warnings = append(warnings, "Letztes Backup von „"+row.J.Name+"“ ist fehlgeschlagen.")
+		}
+	}
+	conns, _ := s.A.Store.ListConnections(ctx)
+	buckets, _ := s.A.Store.ListBuckets(ctx, 0)
+	runs, _ := s.A.Store.ListRuns(ctx, store.RunFilter{Limit: 12})
+	s.render(w, r, "dashboard", &Page{Title: "Übersicht", Nav: "dashboard", Data: map[string]any{
+		"Jobs": rows, "Repos": rvs, "Runs": runs, "Warnings": warnings, "NConns": len(conns), "NBuckets": len(buckets),
+	}})
+}
+
+func (s *Server) jobList(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.jobRows(r)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	s.render(w, r, "jobs", &Page{Title: "Backup-Jobs", Nav: "jobs", Data: rows})
+}
+
+type jobForm struct {
+	J       *store.Job
+	Buckets []*store.Bucket
+	Repos   []*store.Repository
+	Runs    []*store.Run
+}
+
+func (s *Server) jobFormData(r *http.Request, j *store.Job) *jobForm {
+	ctx := r.Context()
+	all, _ := s.A.Store.ListBuckets(ctx, 0)
+	var src []*store.Bucket
+	for _, b := range all {
+		if b.UseSource || b.ID == j.BucketID {
+			src = append(src, b)
+		}
+	}
+	repos, _ := s.A.Store.ListRepositories(ctx)
+	f := &jobForm{J: j, Buckets: src, Repos: repos}
+	if j.ID > 0 {
+		f.Runs, _ = s.A.Store.ListRuns(ctx, store.RunFilter{JobID: j.ID, Limit: 20})
+	}
+	return f
+}
+
+func (s *Server) jobNew(w http.ResponseWriter, r *http.Request) {
+	j := &store.Job{Enabled: true, Schedule: "0 1 * * *", KeepLatest: 10, KeepDaily: 14, KeepWeekly: 8, KeepMonthly: 12, KeepAnnual: 3, Compression: "zstd", Parallelism: 8}
+	s.render(w, r, "job", &Page{Title: "Neuer Backup-Job", Nav: "jobs", Data: s.jobFormData(r, j)})
+}
+
+func (s *Server) jobEdit(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	j, err := s.A.Store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.render(w, r, "job", &Page{Title: "Backup-Job " + j.Name, Nav: "jobs", Data: s.jobFormData(r, j)})
+}
+
+var compressions = map[string]bool{"zstd": true, "zstd-fastest": true, "zstd-better-compression": true, "s2-default": true, "none": true}
+
+func (s *Server) jobSave(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	j := &store.Job{}
+	if r.PathValue("id") != "" {
+		id, err := pathID(r, "id")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if j, err = s.A.Store.GetJob(ctx, id); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	oldSchedule := j.Schedule
+	j.Name = strings.TrimSpace(r.FormValue("name"))
+	j.BucketID, _ = strconv.ParseInt(r.FormValue("bucket_id"), 10, 64)
+	repoID, _ := strconv.ParseInt(r.FormValue("repository_id"), 10, 64)
+	j.Prefix = s3fs.NormalizePrefix(strings.TrimSpace(r.FormValue("prefix")))
+	j.Includes = strings.TrimSpace(r.FormValue("includes"))
+	j.Excludes = strings.TrimSpace(r.FormValue("excludes"))
+	j.Schedule = strings.TrimSpace(r.FormValue("schedule"))
+	j.Enabled = formBool(r, "enabled")
+	j.KeepLatest = formInt(r, "keep_latest", 10)
+	j.KeepHourly = formInt(r, "keep_hourly", 0)
+	j.KeepDaily = formInt(r, "keep_daily", 0)
+	j.KeepWeekly = formInt(r, "keep_weekly", 0)
+	j.KeepMonthly = formInt(r, "keep_monthly", 0)
+	j.KeepAnnual = formInt(r, "keep_annual", 0)
+	j.Compression = r.FormValue("compression")
+	j.Parallelism = formInt(r, "parallelism", 8)
+	j.BackupTags = formBool(r, "backup_tags")
+
+	errs := map[string]string{}
+	if j.Name == "" || len(j.Name) > 100 {
+		errs["name"] = "Name erforderlich"
+	}
+	if b, err := s.A.Store.GetBucket(ctx, j.BucketID); err != nil || (!b.UseSource && b.ID != j.BucketID) {
+		errs["bucket_id"] = "Quell-Bucket wählen"
+	}
+	if j.ID > 0 && repoID != j.RepositoryID {
+		errs["repository_id"] = "Das Repository eines bestehenden Jobs kann nicht geändert werden (neuen Job anlegen)"
+	}
+	j.RepositoryID = repoID
+	if rp, err := s.A.Store.GetRepository(ctx, repoID); err != nil || !rp.Initialized {
+		errs["repository_id"] = "Initialisiertes Repository wählen"
+	}
+	if len(j.Prefix) > 1024 {
+		errs["prefix"] = "Prefix zu lang"
+	}
+	if err := s3fs.ValidatePatterns(engine.ParsePatterns(j.Includes)); err != nil {
+		errs["includes"] = err.Error()
+	}
+	if err := s3fs.ValidatePatterns(engine.ParsePatterns(j.Excludes)); err != nil {
+		errs["excludes"] = err.Error()
+	}
+	if err := validateSchedule(j.Schedule); err != nil {
+		errs["schedule"] = err.Error()
+	}
+	for _, k := range []int{j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual} {
+		if k < 0 || k > 10000 {
+			errs["retention"] = "Aufbewahrungswerte 0–10000"
+		}
+	}
+	if j.KeepLatest+j.KeepHourly+j.KeepDaily+j.KeepWeekly+j.KeepMonthly+j.KeepAnnual == 0 {
+		errs["retention"] = "Mindestens ein Aufbewahrungswert muss > 0 sein"
+	}
+	if !compressions[j.Compression] {
+		errs["compression"] = "Ungültige Kompression"
+	}
+	if j.Parallelism < 1 || j.Parallelism > 64 {
+		errs["parallelism"] = "1–64"
+	}
+	if len(errs) > 0 {
+		s.render(w, r, "job", &Page{Title: "Backup-Job", Nav: "jobs", Data: s.jobFormData(r, j), Errors: errs})
+		return
+	}
+	if j.Schedule != oldSchedule || j.NextRun == nil {
+		j.NextRun, _ = app.NextRun(j.Schedule, time.Now())
+	}
+	if !j.Enabled {
+		j.NextRun = nil
+	}
+	isNew := j.ID == 0
+	if err := s.A.Store.SaveJob(ctx, j); err != nil {
+		errs["name"] = "Speichern fehlgeschlagen: " + err.Error()
+		s.render(w, r, "job", &Page{Title: "Backup-Job", Nav: "jobs", Data: s.jobFormData(r, j), Errors: errs})
+		return
+	}
+	if isNew {
+		s.audit(r, "job_created", j.Name)
+	} else {
+		s.audit(r, "job_updated", j.Name)
+	}
+	s.flash(r, "ok", "Job gespeichert.")
+	s.redirect(w, r, "/jobs/"+itoa(j.ID))
+}
+
+func (s *Server) jobRun(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	j, err := s.A.Store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	jid, rid := j.ID, j.RepositoryID
+	run := &store.Run{Kind: store.KindBackup, JobID: &jid, RepositoryID: &rid, Title: "Backup " + j.Name, Trigger: "manuell"}
+	if err := s.A.Runner.Enqueue(r.Context(), run, nil); err != nil {
+		s.fail(w, r, err, "/jobs/"+itoa(id))
+		return
+	}
+	s.audit(r, "backup_started", j.Name)
+	s.redirect(w, r, "/runs/"+itoa(run.ID))
+}
+
+func (s *Server) jobDelete(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	j, err := s.A.Store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if s.A.Runner.ActiveForJob(id) {
+		s.fail(w, r, errors.New("Job läuft gerade"), "/jobs/"+itoa(id))
+		return
+	}
+	if err := s.A.Store.DeleteJob(r.Context(), id); err != nil {
+		s.fail(w, r, err, "/jobs/"+itoa(id))
+		return
+	}
+	s.audit(r, "job_deleted", j.Name)
+	s.flash(r, "ok", "Job gelöscht. Vorhandene Snapshots bleiben im Repository erhalten und sind weiterhin wiederherstellbar.")
+	s.redirect(w, r, "/jobs")
+}
+
+// ---------- runs ----------
+
+func (s *Server) runList(w http.ResponseWriter, r *http.Request) {
+	f := store.RunFilter{Limit: 200, Kind: r.URL.Query().Get("kind")}
+	if f.Kind != "" && f.Kind != store.KindBackup && f.Kind != store.KindRestore && f.Kind != store.KindVerify && f.Kind != store.KindMaintenance {
+		f.Kind = ""
+	}
+	runs, err := s.A.Store.ListRuns(r.Context(), f)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	s.render(w, r, "runs", &Page{Title: "Verlauf", Nav: "runs", Data: map[string]any{"Runs": runs, "Kind": f.Kind}})
+}
+
+type runView struct {
+	Run      *store.Run
+	Logs     []store.LogLine
+	Live     *liveView
+	Backup   *engine.BackupResult
+	Restore  *engine.RestoreResult
+	Verify   *engine.VerifyResult
+	Params   *engine.RestoreParams
+	Snapshot string
+}
+
+type liveView struct {
+	Active        bool
+	Kind          string
+	Elapsed       string
+	HashedBytes   int64
+	CachedBytes   int64
+	UploadedBytes int64
+	HashedFiles   int64
+	CachedFiles   int64
+	Errors        int64
+	CurrentDir    string
+	Files         int64
+	Done          int64
+	Bytes         int64
+	DoneBytes     int64
+	Failed        int64
+}
+
+func (s *Server) live(id int64) *liveView {
+	ar := s.A.Runner.Active(id)
+	if ar == nil {
+		return &liveView{}
+	}
+	lv := &liveView{Active: true, Kind: ar.Kind}
+	if !ar.Started.IsZero() {
+		lv.Elapsed = time.Since(ar.Started).Round(time.Second).String()
+	}
+	if p := ar.Backup; p != nil {
+		lv.HashedBytes, lv.CachedBytes, lv.UploadedBytes = p.HashedBytes.Load(), p.CachedBytes.Load(), p.UploadedBytes.Load()
+		lv.HashedFiles, lv.CachedFiles, lv.Errors = p.HashedFiles.Load(), p.CachedFiles.Load(), p.Errors.Load()
+		lv.CurrentDir = p.CurrentDir()
+	}
+	if p := ar.Restore; p != nil {
+		lv.Files, lv.Done, lv.Bytes, lv.DoneBytes, lv.Failed = p.Files.Load(), p.Done.Load(), p.Bytes.Load(), p.DoneBytes.Load(), p.Failed.Load()
+	}
+	return lv
+}
+
+func (s *Server) runShow(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	run, err := s.A.Store.GetRun(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	v := &runView{Run: run, Live: s.live(id)}
+	v.Logs, _ = s.A.Store.RunLogs(r.Context(), id, 1000)
+	switch run.Kind {
+	case store.KindBackup:
+		v.Backup = &engine.BackupResult{}
+		_ = json.Unmarshal([]byte(run.Stats), v.Backup)
+	case store.KindRestore:
+		v.Restore = &engine.RestoreResult{}
+		_ = json.Unmarshal([]byte(run.Stats), v.Restore)
+		v.Params = &engine.RestoreParams{}
+		_ = json.Unmarshal([]byte(run.Params), v.Params)
+	case store.KindVerify:
+		v.Verify = &engine.VerifyResult{}
+		_ = json.Unmarshal([]byte(run.Stats), v.Verify)
+	}
+	s.render(w, r, "run", &Page{Title: run.Title, Nav: "runs", Data: v})
+}
+
+func (s *Server) runLive(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	lv := s.live(id)
+	if !lv.Active {
+		w.Header().Set("X-Run-Finished", "1")
+	}
+	s.renderFragment(w, "run", "live", lv)
+}
+
+func (s *Server) runCancel(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if s.A.Runner.Cancel(id) {
+		s.audit(r, "run_canceled", itoa(id))
+		s.flash(r, "warn", "Abbruch angefordert.")
+	}
+	s.redirect(w, r, "/runs/"+itoa(id))
+}
+
+func (s *Server) runRetry(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	run, err := s.A.Store.GetRun(r.Context(), id)
+	if err != nil || run.Kind != store.KindRestore {
+		http.NotFound(w, r)
+		return
+	}
+	var p engine.RestoreParams
+	var res engine.RestoreResult
+	_ = json.Unmarshal([]byte(run.Params), &p)
+	_ = json.Unmarshal([]byte(run.Stats), &res)
+	if len(res.FailedPaths) == 0 {
+		s.fail(w, r, errors.New("Keine fehlgeschlagenen Objekte vorhanden"), "/runs/"+itoa(id))
+		return
+	}
+	p.Items = res.FailedPaths
+	p.DryRun = false
+	p.Conflict = engine.ConflictOverwrite
+	nr := &store.Run{Kind: store.KindRestore, RepositoryID: run.RepositoryID, Title: "Wiederholung: " + run.Title, Trigger: "manuell"}
+	if err := s.A.Runner.Enqueue(r.Context(), nr, p); err != nil {
+		s.fail(w, r, err, "/runs/"+itoa(id))
+		return
+	}
+	s.audit(r, "restore_retry", itoa(id))
+	s.redirect(w, r, "/runs/"+itoa(nr.ID))
+}

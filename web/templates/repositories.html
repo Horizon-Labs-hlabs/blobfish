@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="row"><h1>Repositories</h1><a class="btn primary" href="/repositories/new">+ Repository einbinden</a></div>
+{{if not $d.MountdOK}}<div class="flash warn">NFS-Mount-Helper nicht verfügbar – NFS-Repositories können nicht eingebunden werden. Container mit <code>cap_add: [SYS_ADMIN]</code> starten.</div>{{end}}
+<p class="muted">Ein Repository speichert alle Snapshots verschlüsselt, dedupliziert und komprimiert. Mehrere Buckets/Jobs können sich ein Repository teilen – gleiche Daten werden dann nur einmal abgelegt.</p>
+<section class="card">
+<table class="table">
+  <thead><tr><th>Name</th><th>Speicherort</th><th>Status</th><th>Belegt</th><th>Gesichert</th><th>Ersparnis</th></tr></thead>
+  <tbody>
+  {{range $d.Repos}}
+    <tr>
+      <td><a href="/repositories/{{.R.ID}}">{{.R.Name}}</a></td>
+      <td><code>{{.Location}}</code></td>
+      <td>{{if not .R.Initialized}}<span class="badge err">nicht initialisiert</span>{{else if .Mounted}}<span class="badge ok">bereit</span>{{else}}<span class="badge muted">nicht eingebunden</span>{{end}}
+          {{if not .R.KitConfirmed}}<span class="badge warn">Recovery-Kit!</span>{{end}}</td>
+      <td>{{with .Stats}}{{bytes .PhysicalBytes}}{{else}}–{{end}}</td>
+      <td>{{with .Stats}}{{bytes .AllLogical}}{{else}}–{{end}}</td>
+      <td>{{with .Stats}}{{ratio .DedupRatio}}{{else}}–{{end}}</td>
+    </tr>
+  {{else}}<tr><td colspan="6" class="muted">Noch kein Repository.</td></tr>{{end}}
+  </tbody>
+</table>
+</section>
+{{end}}

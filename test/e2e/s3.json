@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "blobfish-test",
+      "credentials": [{ "accessKey": "blobfishtestkey", "secretKey": "blobfish-test-secret-not-for-production" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
