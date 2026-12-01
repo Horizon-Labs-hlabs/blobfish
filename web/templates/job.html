@@ -46,6 +46,11 @@
       <label>monatlich <input type="number" name="keep_monthly" min="0" value="{{$j.KeepMonthly}}"></label>
       <label>jährlich <input type="number" name="keep_annual" min="0" value="{{$j.KeepAnnual}}"></label>
     </div>
+    {{if $j.ID}}<div class="actions">
+      <button class="btn small" type="submit" formaction="/jobs/{{$j.ID}}/retention" name="dry_run" value="1" formnovalidate>Vorschau: was würde entfernt?</button>
+      <button class="btn small" type="submit" formaction="/jobs/{{$j.ID}}/retention" formnovalidate data-confirm="Gespeicherte Aufbewahrungsregeln jetzt anwenden und überzählige Snapshots entfernen?">Aufbewahrung jetzt anwenden</button>
+    </div>
+    <p class="hint">Die Buttons verwenden die <strong>gespeicherten</strong> Regeln – Änderungen vorher speichern.</p>{{end}}
     <p class="hint">Ein Snapshot bleibt erhalten, solange ihn mindestens eine Regel behält. Abgelaufene Snapshots werden nach jedem Backup entfernt. Der Speicher wird bei der nächsten Full-Maintenance freigegeben, aber nur für Daten, die kein anderer Snapshot mehr referenziert.</p>
   </fieldset>
 

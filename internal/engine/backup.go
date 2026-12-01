@@ -269,11 +269,35 @@ func RetentionFrom(latest, hourly, daily, weekly, monthly, annual int) policy.Re
 	}
 }
 
-// ApplyRetention applies the stored retention policy of a source without a backup.
-func ApplyRetention(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo, dryRun bool) (int, error) {
+// ApplyRetention stores the job's current retention policy for a source and expires
+// snapshots accordingly (without running a backup). Returns the number of removed snapshots.
+func ApplyRetention(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo, rp policy.RetentionPolicy, dryRun bool) (int, error) {
+	if dryRun {
+		// evaluate the new rules without writing anything
+		snaps, err := snapshot.ListSnapshots(ctx, rep, si)
+		if err != nil {
+			return 0, err
+		}
+		rp.ComputeRetentionReasons(snaps)
+		n := 0
+		for _, m := range snaps {
+			if len(m.RetentionReasons) == 0 && len(m.Pins) == 0 {
+				n++
+			}
+		}
+		return n, nil
+	}
 	var n int
 	err := repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "blobfish-retention"}, func(ctx context.Context, w repo.RepositoryWriter) error {
-		ids, err := policy.ApplyRetentionPolicy(ctx, w, si, !dryRun)
+		pol, err := policy.GetDefinedPolicy(ctx, w, si)
+		if err != nil || pol == nil {
+			pol = &policy.Policy{}
+		}
+		pol.RetentionPolicy = rp
+		if err := policy.SetPolicy(ctx, w, si, pol); err != nil {
+			return err
+		}
+		ids, err := policy.ApplyRetentionPolicy(ctx, w, si, true)
 		n = len(ids)
 		return err
 	})

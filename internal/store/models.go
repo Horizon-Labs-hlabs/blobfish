@@ -18,13 +18,6 @@ type User struct {
 	TOTPLastStep int64
 }
 
-// UserCount returns the number of users.
-func (s *Store) UserCount(ctx context.Context) (int, error) {
-	var n int
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n)
-	return n, err
-}
-
 // CreateUser inserts a user.
 func (s *Store) CreateUser(ctx context.Context, username, pwHash string) (int64, error) {
 	r, err := s.DB.ExecContext(ctx, `INSERT INTO users(username, pw_hash, created_at) VALUES (?,?,?)`, username, pwHash, time.Now().Unix())
@@ -626,12 +619,6 @@ func (s *Store) StartRun(ctx context.Context, id int64) error {
 // FinishRun stores the final state of a run.
 func (s *Store) FinishRun(ctx context.Context, id int64, status, stats, errMsg, snapshotID string) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE runs SET status=?, finished_at=?, stats=?, error=?, snapshot_id=? WHERE id=?`, status, time.Now().Unix(), stats, errMsg, snapshotID, id)
-	return err
-}
-
-// UpdateRunStats stores intermediate stats.
-func (s *Store) UpdateRunStats(ctx context.Context, id int64, stats string) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE runs SET stats=? WHERE id=?`, stats, id)
 	return err
 }
 

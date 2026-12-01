@@ -29,8 +29,8 @@
             <option value="4" {{if eq $v "4"}}selected{{end}}>4.0</option>
           </select></label>
       </div>
-      <label>Zusätzliche Mount-Optionen <input name="nfs_options" value="{{.Form.Get "nfs_options"}}" placeholder="z. B. rsize=1048576,wsize=1048576,nconnect=4,sec=krb5p">{{with index .Errors "nfs_options"}}<span class="field-err">{{.}}</span>{{end}}</label>
-      <p class="hint">Immer erzwungen: <code>hard,nosuid,nodev,noexec</code>. Der Export muss für UID/GID 10001 beschreibbar sein (z. B. <code>all_squash,anonuid=10001,anongid=10001</code>). Für Verschlüsselung auf dem Transportweg <code>sec=krb5p</code> verwenden – die Backup-Daten selbst sind immer Ende-zu-Ende verschlüsselt.</p>
+      <label>Zusätzliche Mount-Optionen <input name="nfs_options" value="{{.Form.Get "nfs_options"}}" placeholder="z. B. rsize=1048576,wsize=1048576,nconnect=4">{{with index .Errors "nfs_options"}}<span class="field-err">{{.}}</span>{{end}}</label>
+      <p class="hint">Immer erzwungen: <code>hard,nosuid,nodev,noexec</code>. Der Export muss für UID/GID 10001 beschreibbar sein (z. B. <code>all_squash,anonuid=10001,anongid=10001</code>). Die Backup-Daten sind bereits verschlüsselt, bevor sie das Netz verlassen; NFS-Traffic trotzdem in ein eigenes Storage-Netz legen.</p>
     </div>
     <div data-show-kind="local">
       <label>Pfad <input name="local_path" value="{{.Form.Get "local_path"}}">{{with index .Errors "local_path"}}<span class="field-err">{{.}}</span>{{end}}</label>

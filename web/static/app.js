@@ -5,7 +5,8 @@
   // Confirmation dialogs for destructive forms.
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
-    var msg = f.getAttribute("data-confirm");
+    var btn = ev.submitter;
+    var msg = (btn && btn.getAttribute("data-confirm")) || f.getAttribute("data-confirm");
     if (msg && !window.confirm(msg)) {
       ev.preventDefault();
     }

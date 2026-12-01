@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"net/http"
 	"os"
 	"sort"
 	"strings"
@@ -378,9 +379,11 @@ func (d *dir) fetchMeta(ctx context.Context, metas []*ObjMeta) error {
 			m.ContentDisposition = aws.ToString(h.ContentDisposition)
 			m.ContentEncoding = aws.ToString(h.ContentEncoding)
 			m.ContentLanguage = aws.ToString(h.ContentLanguage)
-			if h.Expires != nil {
-				t := h.Expires.UTC()
-				m.Expires = &t
+			if es := aws.ToString(h.ExpiresString); es != "" {
+				if t, err := http.ParseTime(es); err == nil {
+					t = t.UTC()
+					m.Expires = &t
+				}
 			}
 			if len(h.Metadata) > 0 {
 				m.UserMeta = h.Metadata

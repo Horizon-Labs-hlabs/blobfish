@@ -18,7 +18,6 @@ import (
 type Schedule struct {
 	minute, hour, dom, month, dow uint64
 	domStar, dowStar              bool
-	expr                          string
 }
 
 type bounds struct {
@@ -52,7 +51,7 @@ func Parse(expr string) (*Schedule, error) {
 	if len(f) != 5 {
 		return nil, fmt.Errorf("cron expression must have 5 fields (minute hour day month weekday), got %d", len(f))
 	}
-	s := &Schedule{expr: strings.TrimSpace(expr)}
+	s := &Schedule{}
 	var err error
 	if s.minute, err = parseField(f[0], minuteB); err != nil {
 		return nil, fmt.Errorf("minute: %w", err)
@@ -139,9 +138,6 @@ func value(s string, b bounds) (int, error) {
 	}
 	return v, nil
 }
-
-// String returns the original expression.
-func (s *Schedule) String() string { return s.expr }
 
 func (s *Schedule) dayMatches(t time.Time) bool {
 	domOK := s.dom&(1<<uint(t.Day())) != 0

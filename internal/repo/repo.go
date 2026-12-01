@@ -344,8 +344,3 @@ func (m *Manager) CloseAll(ctx context.Context) {
 	}
 }
 
-// Connected reports whether a kopia config exists for the repository.
-func (m *Manager) Connected(id int64) bool {
-	_, err := os.Stat(m.configFile(id))
-	return err == nil
-}

@@ -3,7 +3,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -61,6 +60,7 @@ const (
 // New creates the web server.
 func New(a *app.App, log *slog.Logger) (*Server, error) {
 	s := &Server{A: a, Log: log, throttle: auth.NewThrottle(), flashes: map[string][]Flash{}}
+	trustProxy = a.Cfg.BehindProxy
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -287,7 +287,21 @@ func userFrom(r *http.Request) *store.User {
 	return u
 }
 
+// trustProxy is set when blobfish runs behind a TLS-terminating reverse proxy.
+var trustProxy bool
+
+// clientIP returns the client address. Behind a trusted reverse proxy the right-most
+// X-Forwarded-For entry is used: it was appended by our own proxy and cannot be spoofed
+// by the client (left-most entries can).
 func clientIP(r *http.Request) string {
+	if trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := net.ParseIP(strings.TrimSpace(parts[len(parts)-1])); ip != nil {
+				return ip.String()
+			}
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -300,11 +314,6 @@ func preToken(r *http.Request) string {
 		return c.Value
 	}
 	return ""
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 // Routes returns the full handler including middleware.
@@ -357,6 +366,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /jobs/{id}", s.jobSave)
 	mux.HandleFunc("POST /jobs/{id}/run", s.jobRun)
 	mux.HandleFunc("POST /jobs/{id}/delete", s.jobDelete)
+	mux.HandleFunc("POST /jobs/{id}/retention", s.jobRetention)
 
 	mux.HandleFunc("GET /runs", s.runList)
 	mux.HandleFunc("GET /runs/{id}", s.runShow)

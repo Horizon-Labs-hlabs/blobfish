@@ -67,15 +67,6 @@ func (a *App) SetupDone(ctx context.Context) bool {
 	return string(v) == "1"
 }
 
-// UnlockWithKeyFile loads the KEK from the configured key file (file mode).
-func (a *App) UnlockWithKeyFile(ctx context.Context) error {
-	key, err := secrets.LoadKeyFile(a.Cfg.KeyFile)
-	if err != nil {
-		return err
-	}
-	return a.unlock(ctx, key)
-}
-
 // UnlockWithKeyFileKey loads an already read key (e.g. passed by the root supervisor via pipe).
 func (a *App) UnlockWithKeyFileKey(ctx context.Context, key []byte) error {
 	defer func() {

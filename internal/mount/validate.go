@@ -46,7 +46,7 @@ var numericOptions = map[string][2]int{
 }
 
 var enumOptions = map[string][]string{
-	"sec":         {"sys", "krb5", "krb5i", "krb5p"},
+	"sec":         {"sys"}, // Kerberos needs rpc.gssd + keytab, not available in the container
 	"proto":       {"tcp", "tcp6", "rdma"},
 	"lookupcache": {"all", "none", "positive", "pos"},
 }

@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -139,7 +140,7 @@ func (s *Server) jobSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	oldSchedule := j.Schedule
+	oldSchedule, oldBucket := j.Schedule, j.BucketID
 	j.Name = strings.TrimSpace(r.FormValue("name"))
 	j.BucketID, _ = strconv.ParseInt(r.FormValue("bucket_id"), 10, 64)
 	repoID, _ := strconv.ParseInt(r.FormValue("repository_id"), 10, 64)
@@ -162,7 +163,7 @@ func (s *Server) jobSave(w http.ResponseWriter, r *http.Request) {
 	if j.Name == "" || len(j.Name) > 100 {
 		errs["name"] = "Name erforderlich"
 	}
-	if b, err := s.A.Store.GetBucket(ctx, j.BucketID); err != nil || (!b.UseSource && b.ID != j.BucketID) {
+	if b, err := s.A.Store.GetBucket(ctx, j.BucketID); err != nil || (!b.UseSource && b.ID != oldBucket) {
 		errs["bucket_id"] = "Quell-Bucket wählen"
 	}
 	if j.ID > 0 && repoID != j.RepositoryID {
@@ -266,6 +267,59 @@ func (s *Server) jobDelete(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "job_deleted", j.Name)
 	s.flash(r, "ok", "Job gelöscht. Vorhandene Snapshots bleiben im Repository erhalten und sind weiterhin wiederherstellbar.")
 	s.redirect(w, r, "/jobs")
+}
+
+// jobRetention applies the job's (possibly changed) retention rules immediately.
+// With dry_run it only reports how many snapshots would be removed.
+func (s *Server) jobRetention(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	j, err := s.A.Store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	back := "/jobs/" + itoa(id)
+	if s.A.Runner.ActiveForJob(id) {
+		s.fail(w, r, errors.New("Job läuft gerade – bitte nach dem Backup erneut versuchen"), back)
+		return
+	}
+	b, err := s.A.Store.GetBucket(r.Context(), j.BucketID)
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	rp, err := s.A.Store.GetRepository(r.Context(), j.RepositoryID)
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	rep, release, err := s.A.OpenRepo(r.Context(), rp)
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	defer release()
+	lock := s.A.Repos.Lock(rp.ID)
+	lock.RLock()
+	defer lock.RUnlock()
+	dry := formBool(r, "dry_run")
+	n, err := engine.ApplyRetention(r.Context(), rep, engine.SourceFor(j.ID, b.Name, j.Prefix),
+		engine.RetentionFrom(j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual), dry)
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	if dry {
+		s.flash(r, "warn", fmt.Sprintf("Vorschau: %d Snapshot(s) würden mit den aktuellen Regeln entfernt.", n))
+	} else {
+		s.audit(r, "retention_applied", fmt.Sprintf("%s: %d Snapshot(s) entfernt", j.Name, n))
+		s.flash(r, "ok", fmt.Sprintf("%d Snapshot(s) entfernt. Der Speicher wird bei der nächsten Full-Maintenance freigegeben.", n))
+	}
+	s.redirect(w, r, back)
 }
 
 // ---------- runs ----------

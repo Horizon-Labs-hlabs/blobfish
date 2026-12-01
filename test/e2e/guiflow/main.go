@@ -111,7 +111,7 @@ func main() {
 
 	h, p := get("/")
 	if strings.HasPrefix(p, "/setup") {
-		h, p = post("/setup", url.Values{"token": {os.Getenv("BF_TOKEN")}, "username": {user}, "password": {pw}, "password2": {pw}}, csrf(h))
+		h, _ = post("/setup", url.Values{"token": {os.Getenv("BF_TOKEN")}, "username": {user}, "password": {pw}, "password2": {pw}}, csrf(h))
 		must(h, "Übersicht", "setup")
 		step("Ersteinrichtung")
 	} else {
@@ -201,6 +201,16 @@ func main() {
 		fail("incremental backup issued HEAD/GET requests")
 	}
 	step("Backup 2 inkrementell: keine Objekt-Downloads, keine HEAD-Requests")
+
+	// tighten retention to 1 snapshot, preview, then apply
+	h, _ = post("/jobs/"+jobID, url.Values{"name": {"produktion-nightly"}, "bucket_id": {bucketID[1]}, "repository_id": {repoID}, "schedule": {"0 1 * * *"},
+		"enabled": {"on"}, "keep_latest": {"1"}, "compression": {"zstd"}, "parallelism": {"8"}, "excludes": {"**/*.tmp"}}, tok)
+	must(h, "Job gespeichert", "job update retention")
+	h, _ = post("/jobs/"+jobID+"/retention", url.Values{"dry_run": {"1"}}, tok)
+	must(h, "Vorschau: 1 Snapshot(s) würden", "retention preview")
+	h, _ = post("/jobs/"+jobID+"/retention", url.Values{}, tok)
+	must(h, "1 Snapshot(s) entfernt", "retention apply")
+	step("Aufbewahrung per GUI: Vorschau und sofortige Anwendung")
 
 	// browse
 	h, _ = get("/snapshots/" + repoID)

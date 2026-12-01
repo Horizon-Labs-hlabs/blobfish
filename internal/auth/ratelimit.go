@@ -86,9 +86,3 @@ func (t *Throttle) gcLocked(now time.Time) {
 	}
 }
 
-// GC removes stale entries.
-func (t *Throttle) GC() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.gcLocked(t.now())
-}

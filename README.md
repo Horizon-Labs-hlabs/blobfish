@@ -9,21 +9,32 @@ Ein Produkt von <a href="https://hlabs.biz">Horizon Labs</a></p>
 
 **blobfish** sichert Daten aus S3-Buckets verschlüsselt, dedupliziert und komprimiert in ein Backup-Repository (NFS oder lokales Volume) und stellt sie zuverlässig wieder her, auch ordnerweise und in beliebige andere Buckets. Bedient wird es über eine schlanke Web-GUI mit Login. blobfish läuft als einzelner Docker-Container (≈ 60 MB).
 
-- **S3-Verbindungen einmal anlegen** und Buckets je Bucket als *Backup-Quelle* und/oder *Restore-Ziel* freigeben (AWS, MinIO-Forks, Ceph, Garage, SeaweedFS, Wasabi …).
+- **S3-Verbindungen einmal anlegen** und Buckets je Bucket als *Backup-Quelle* und/oder *Restore-Ziel* freigeben. Unterstützt werden AWS S3 und S3-kompatible Speicher; automatisiert getestet wird gegen SeaweedFS, für andere Anbieter gibt es Path-Style und einen Kompatibilitätsmodus.
 - **Backup-Jobs** mit Prefix, Include/Exclude-Mustern, Cron-Zeitplan, GFS-Aufbewahrung und manuellem Start.
 - **Snapshots durchsuchen**, einzelne Objekte herunterladen oder als `.tar.gz` exportieren.
 - **Restore auf Ordner-Ebene** in jeden freigegebenen Bucket und Prefix, mit Probelauf, Konfliktmodus und SHA-256-Prüfung nach dem Upload.
 - **NFS-Repository per GUI einbinden** (NFSv4.x). Verifikation und Maintenance laufen nach Zeitplan, ein Speicher-Dashboard zeigt den Platzverbrauch.
 
+## Dokumentation
+
+| Dokument | Inhalt |
+|---|---|
+| [docs/deployment.md](docs/deployment.md) | Voraussetzungen, NFS-Export, minimale S3-Rechte, Installation, TLS/Reverse Proxy, Härtung |
+| [docs/operations.md](docs/operations.md) | Zeitpläne, Speicherfreigabe, blobfish selbst sichern, Updates, Monitoring, Fehlersuche, Umzug |
+| [docs/disaster-recovery.md](docs/disaster-recovery.md) | Wiederherstellung nach Verlust von Container, `/data` oder Master-Key; Restore ohne blobfish |
+| [SECURITY.md](SECURITY.md) | Sicherheitsmodell, Kryptografie, Abhängigkeiten |
+
 ## Schnellstart
+
+Kurzfassung; die ausführliche Anleitung inklusive NFS-Export und S3-Rechten steht in [docs/deployment.md](docs/deployment.md).
 
 ```bash
 docker build -t blobfish:latest .
-cd deploy && mkdir -p secrets
+mkdir -p deploy/secrets && cd deploy
 docker run --rm blobfish:latest genkey > secrets/master.key
 sudo chown root:root secrets/master.key && sudo chmod 400 secrets/master.key
 docker compose up -d
-docker logs blobfish 2>&1 | grep "setup token"
+docker compose logs blobfish | grep -E "setup token|cert_sha256"
 ```
 
 Dann `https://<host>:8443` öffnen. Der Fingerprint des selbstsignierten Zertifikats steht im Log (`cert_sha256`); ein eigenes Zertifikat lässt sich per `BLOBFISH_TLS_CERT`/`BLOBFISH_TLS_KEY` einbinden. In der GUI Setup-Token und Admin-Konto eingeben, danach:
@@ -100,7 +111,7 @@ Kurzfassung (Details in [SECURITY.md](SECURITY.md)):
 | `BLOBFISH_SESSION_IDLE` / `_MAX` | `30m` / `12h` | Session-Timeouts |
 | `TZ` | UTC | Zeitzone für Zeitpläne |
 
-**NFS-Voraussetzungen:** NFSv4.x-Export, beschreibbar für UID/GID 10001 (z. B. `rw,all_squash,anonuid=10001,anongid=10001`). Der Container braucht `cap_add: SYS_ADMIN` und auf Hosts mit AppArmor `apparmor:unconfined`, siehe `deploy/docker-compose.yml`. Für Verschlüsselung auf dem Transportweg eignet sich `sec=krb5p`; die Backup-Daten selbst sind ohnehin Ende-zu-Ende verschlüsselt.
+**NFS-Voraussetzungen:** NFSv4.x-Export, beschreibbar für UID/GID 10001 (z. B. `rw,all_squash,anonuid=10001,anongid=10001`). Der Container braucht `cap_add: SYS_ADMIN` und auf Hosts mit AppArmor `apparmor:unconfined`, siehe `deploy/docker-compose.yml`. Die Backup-Daten sind schon vor dem Versand Ende-zu-Ende verschlüsselt; Kerberos (`sec=krb5*`) wird nicht unterstützt.
 
 **Notfall-Login:** `docker exec -it blobfish blobfish reset-password admin`. Das deaktiviert TOTP und beendet alle Sessions.
 
@@ -115,6 +126,14 @@ COMPAT=1 test/e2e/run.sh          # dito im Kompatibilitätsmodus
 docker build -t blobfish:dev . && test/e2e/gui.sh   # kompletter GUI-Durchlauf inkl. NFS
 ```
 
+Nach `gui.sh` läuft eine befüllte Testinstanz. Zum Ansehen im Browser ohne vertrauenswürdiges Zertifikat lässt sie sich auf `http://localhost:8080` umschalten (Zugangsdaten in `test/e2e/data/gui-test-credentials.txt`):
+
+```bash
+cd test/e2e && docker compose -f docker-compose.app.yml -f docker-compose.gui.yml up -d blobfish
+```
+
+Aufräumen: `docker compose -f docker-compose.app.yml -f docker-compose.nfs.yml down -v`. Abkürzungen für alle Schritte stehen im `Makefile`.
+
 ## Marke
 
 blobfish ist ein Produkt von **Horizon Labs** ([hlabs.biz](https://hlabs.biz), hello@hlabs.biz). Die Oberfläche folgt dem Horizon Labs Brand Guide:
@@ -123,7 +142,7 @@ blobfish ist ein Produkt von **Horizon Labs** ([hlabs.biz](https://hlabs.biz), h
 - **Schriften**: Montserrat (Überschriften, Labels, Buttons) und Inter (Fließtext). Beide werden lokal ausgeliefert, ohne Requests an Google, damit die strikte CSP bestehen bleibt.
 - **Bewegung**: ruhig, mit `prefers-reduced-motion`.
 
-Die Logo-Dateien liegen in `web/static/brand/` (freigestellt, plus helle Variante für dunkle Flächen) und als Originale in `docs/assets/`.
+Die Logo-Dateien liegen in `web/static/brand/` (freigestellt, plus helle Variante für dunkle Flächen), das README-Logo in `docs/assets/`.
 
 ---
 
