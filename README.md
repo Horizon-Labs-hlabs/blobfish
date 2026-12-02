@@ -134,15 +134,6 @@ cd test/e2e && docker compose -f docker-compose.app.yml -f docker-compose.gui.ym
 
 Aufräumen: `docker compose -f docker-compose.app.yml -f docker-compose.nfs.yml down -v`. Abkürzungen für alle Schritte stehen im `Makefile`.
 
-## Marke
-
-blobfish ist ein Produkt von **Horizon Labs** ([hlabs.biz](https://hlabs.biz), hello@hlabs.biz). Die Oberfläche folgt dem Horizon Labs Brand Guide:
-
-- **Farben**: Papierweiß `#FBFAF8`, Teal `#12A594` als einzige Aktionsfarbe, Coral nur als Akzent, Dark-Mode in Tiefgrün `#05100E`.
-- **Schriften**: Montserrat (Überschriften, Labels, Buttons) und Inter (Fließtext). Beide werden lokal ausgeliefert, ohne Requests an Google, damit die strikte CSP bestehen bleibt.
-- **Bewegung**: ruhig, mit `prefers-reduced-motion`.
-
-Die Logo-Dateien liegen in `web/static/brand/` (freigestellt, plus helle Variante für dunkle Flächen), das README-Logo in `docs/assets/`.
 
 ---
 
