@@ -169,6 +169,8 @@ CREATE TABLE audit_log (
   detail TEXT NOT NULL DEFAULT ''
 );
 `,
+	// v2: shrink guard per job
+	`ALTER TABLE jobs ADD COLUMN shrink_guard_pct INTEGER NOT NULL DEFAULT 50;`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

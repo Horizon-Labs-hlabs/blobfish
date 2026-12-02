@@ -17,11 +17,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go/middleware"
 
 	"github.com/blobfish/blobfish/internal/mount"
 	bfrepo "github.com/blobfish/blobfish/internal/repo"
@@ -350,5 +352,126 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	m.CloseAll(ctx)
 	if _, _, err := m.Open(ctx, rp, "wrong-password"); err == nil {
 		t.Error("wrong password accepted")
+	}
+}
+
+func TestGuards(t *testing.T) {
+	conn := s3conn(t)
+	cl, err := s3x.NewClient(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	src := fmt.Sprintf("guard-%d", time.Now().UnixNano())
+	mkbucket(t, cl, src)
+	for i := 0; i < 20; i++ {
+		put(t, cl, src, fmt.Sprintf("d/obj-%02d", i), obj{data: rnd(4096)})
+	}
+	dir := t.TempDir()
+	m := bfrepo.NewManager(filepath.Join(dir, "cfg"), filepath.Join(dir, "cache"), 256, filepath.Join(dir, "mnt"), &mount.Client{}, slog.Default())
+	rp := &store.Repository{ID: 2, Name: "guards", Kind: "local", LocalPath: filepath.Join(dir, "store"), Subdir: "repo"}
+	_ = os.MkdirAll(rp.LocalPath, 0o700)
+	const pw = "guards-test-password-0123456789abcdef"
+	if err := m.Create(ctx, rp, pw); err != nil {
+		t.Fatal(err)
+	}
+	rep, release, err := m.Open(ctx, rp, pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	si := SourceFor(9, src, "")
+	params := BackupParams{JobID: 9, JobName: "guards", Client: cl, Compat: conn.CompatMode, Bucket: src, Parallelism: 4,
+		Retention: RetentionFrom(1, 0, 0, 0, 0, 0), ShrinkGuardPct: 50}
+	count := func() int {
+		s, err := ListSnapshots(ctx, rep, si)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(s)
+	}
+
+	// completeness: all listed objects stored
+	r1, err := Backup(ctx, rep, params, &Progress{}, logger(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r1.Stored != 20 || r1.Missing != 0 || r1.ShrinkGuard {
+		t.Fatalf("backup 1: stored=%d missing=%d guard=%v", r1.Stored, r1.Missing, r1.ShrinkGuard)
+	}
+
+	// source emptied (e.g. wrong credentials/prefix or accidental deletion): guard triggers,
+	// retention (keep latest 1) must NOT remove the good snapshot.
+	for i := 0; i < 20; i++ {
+		_, _ = cl.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(src), Key: aws.String(fmt.Sprintf("d/obj-%02d", i))})
+	}
+	r2, err := Backup(ctx, rep, params, &Progress{}, logger(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r2.ShrinkGuard || r2.ExpiredSnaps != 0 || count() != 2 {
+		t.Fatalf("empty source: guard=%v expired=%d snapshots=%d", r2.ShrinkGuard, r2.ExpiredSnaps, count())
+	}
+	// further empty backups compare against the last TRUSTED snapshot and keep triggering
+	r3, err := Backup(ctx, rep, params, &Progress{}, logger(t))
+	if err != nil || !r3.ShrinkGuard || count() != 3 {
+		t.Fatalf("repeated empty source: %+v %v snapshots=%d", r3, err, count())
+	}
+	if _, _, err := ApplyRetention(ctx, rep, si, params.Retention, 0, false); err != ErrShrinkPending {
+		t.Fatalf("manual retention while guard pending: %v", err)
+	}
+	if pending, _ := ShrinkPending(ctx, rep, si); !pending {
+		t.Fatal("shrink not pending")
+	}
+	// operator confirms: retention works again
+	if n, err := AcceptShrink(ctx, rep, si); err != nil || n != 2 {
+		t.Fatalf("accept: %d %v", n, err)
+	}
+	if del, _, err := ApplyRetention(ctx, rep, si, params.Retention, 0, false); err != nil || del != 2 || count() != 1 {
+		t.Fatalf("retention after accept: del=%d err=%v snapshots=%d", del, err, count())
+	}
+
+	// deletion protection: keep latest 1 but protect snapshots younger than 14 days
+	put(t, cl, src, "d/new", obj{data: rnd(1000)})
+	params.ProtectDays = 14
+	params.ShrinkGuardPct = 0
+	for i := 0; i < 2; i++ {
+		r, err := Backup(ctx, rep, params, &Progress{}, logger(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.ExpiredSnaps != 0 {
+			t.Fatalf("protected snapshot expired: %+v", r)
+		}
+	}
+	if count() != 3 {
+		t.Fatalf("protection: expected 3 snapshots, got %d", count())
+	}
+	if del, prot, err := ApplyRetention(ctx, rep, si, params.Retention, 14, true); err != nil || del != 0 || prot != 2 {
+		t.Fatalf("protection preview: del=%d prot=%d err=%v", del, prot, err)
+	}
+
+	// An object replaced between listing and download must be reported as missing (the
+	// snapshot is incomplete and the run must end with a warning), never stored half-way.
+	var once sync.Once
+	racing := s3.New(cl.Options(), func(o *s3.Options) {
+		o.APIOptions = append(o.APIOptions, func(st *middleware.Stack) error {
+			return st.Initialize.Add(middleware.InitializeMiddlewareFunc("replace-before-get",
+				func(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (middleware.InitializeOutput, middleware.Metadata, error) {
+					if g, ok := in.Parameters.(*s3.GetObjectInput); ok && aws.ToString(g.Key) == "d/changing" {
+						once.Do(func() { put(t, cl, src, "d/changing", obj{data: rnd(9999)}) })
+					}
+					return next.HandleInitialize(ctx, in)
+				}), middleware.Before)
+		})
+	})
+	put(t, cl, src, "d/changing", obj{data: rnd(5000)})
+	params.Client = racing
+	r, err := Backup(ctx, rep, params, &Progress{}, logger(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Missing != 1 || r.Stored != r.Files-1 {
+		t.Fatalf("changed object not reported as missing: stored=%d files=%d missing=%d", r.Stored, r.Files, r.Missing)
 	}
 }

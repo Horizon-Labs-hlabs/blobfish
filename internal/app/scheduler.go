@@ -33,6 +33,7 @@ func (a *App) Scheduler(ctx context.Context) {
 	for {
 		if !a.Locked() {
 			a.tick(ctx, time.Now())
+			a.watch(ctx, time.Now())
 		}
 		select {
 		case <-ctx.Done():

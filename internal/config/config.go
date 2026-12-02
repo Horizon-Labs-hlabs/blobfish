@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,6 +40,11 @@ type Config struct {
 	LogLevel      string
 	AppUID        int
 	AppGID        int
+	// ProtectDays: snapshots younger than this are never deleted by retention. Only settable on
+	// the host (env), so a compromised GUI account cannot wipe recent backups.
+	ProtectDays int
+	// PublicURL is used for links in notifications (optional).
+	PublicURL string
 }
 
 // Load reads configuration from the environment and validates it.
@@ -51,7 +57,7 @@ func Load() (*Config, error) {
 		TLSDisable:    envBool("BLOBFISH_TLS_DISABLE"),
 		BehindProxy:   envBool("BLOBFISH_BEHIND_PROXY"),
 		KeyMode:       KeyMode(env("BLOBFISH_KEY_MODE", string(KeyModeFile))),
-		KeyFile:       env("BLOBFISH_KEY_FILE", "/run/secrets/blobfish_master_key"),
+		KeyFile:       defaultKeyFile(),
 		MountdSocket:  env("BLOBFISH_MOUNTD_SOCKET", "/run/blobfish/mountd.sock"),
 		MountRoot:     env("BLOBFISH_MOUNT_ROOT", "/mnt/blobfish"),
 		LocalRoot:     env("BLOBFISH_LOCAL_REPO_ROOT", "/repos"),
@@ -62,6 +68,8 @@ func Load() (*Config, error) {
 		MaxConcurrent: envInt("BLOBFISH_MAX_CONCURRENT_RUNS", 2),
 		AppUID:        envInt("BLOBFISH_APP_UID", 10001),
 		AppGID:        envInt("BLOBFISH_APP_GID", 10001),
+		ProtectDays:   envInt("BLOBFISH_PROTECT_DAYS", 14),
+		PublicURL:     strings.TrimRight(os.Getenv("BLOBFISH_PUBLIC_URL"), "/"),
 	}
 	if s := os.Getenv("BLOBFISH_TLS_SANS"); s != "" {
 		for _, p := range strings.Split(s, ",") {
@@ -83,6 +91,9 @@ func Load() (*Config, error) {
 	}
 	if c.MaxConcurrent < 1 {
 		c.MaxConcurrent = 1
+	}
+	if c.ProtectDays < 0 {
+		c.ProtectDays = 0
 	}
 	if c.CacheMB < 128 {
 		c.CacheMB = 128
@@ -133,4 +144,24 @@ func envDuration(k string, def time.Duration) time.Duration {
 		}
 	}
 	return def
+}
+
+// Key file locations: the key volume (recommended) and a Docker secret (alternative).
+const (
+	KeyVolumeFile = "/keys/master.key"
+	KeySecretFile = "/run/secrets/blobfish_master_key"
+)
+
+// defaultKeyFile prefers BLOBFISH_KEY_FILE, then the key volume, then a Docker secret.
+func defaultKeyFile() string {
+	if v := os.Getenv("BLOBFISH_KEY_FILE"); v != "" {
+		return v
+	}
+	if _, err := os.Stat(KeyVolumeFile); err != nil {
+		// a secret that exists but is not accessible must be reported as such, not as "missing"
+		if _, err2 := os.Lstat(KeySecretFile); err2 == nil || !errors.Is(err2, os.ErrNotExist) {
+			return KeySecretFile
+		}
+	}
+	return KeyVolumeFile
 }

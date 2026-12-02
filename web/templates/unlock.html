@@ -11,8 +11,14 @@
     <button class="btn primary" type="submit">Entsperren</button>
   </form>
   {{else}}
-  <div class="flash error">Der Master-Key aus der Key-Datei konnte nicht geladen werden. Bitte die Datei (Docker Secret <code>blobfish_master_key</code>) prüfen: Sie muss existieren, <strong>root gehören und die Rechte 0400 haben</strong> (<code>chown root:root</code>, <code>chmod 400</code>). Danach den Container neu starten. Details stehen im Container-Log.</div>
-  {{end}}
+  <div class="flash error">Der Master-Key konnte nicht geladen werden. Ohne ihn sind die gespeicherten Zugangsdaten nicht verfügbar.</div>
+  {{with .Data}}{{with .KeyError}}<p class="small"><strong>Ursache:</strong> <code class="wrap">{{.}}</code></p>{{end}}{{end}}
+  <p class="small"><strong>Lösung (empfohlen):</strong> Key im Volume <code>blobfish-key</code> ablegen und neu starten:</p>
+  <pre class="log">docker compose run --rm -T blobfish key import &lt; master.key   # vorhandenen Key übernehmen
+docker compose run --rm blobfish key init                  # oder neuen Key erzeugen (nur bei Neuinstallation)
+docker compose restart blobfish</pre>
+  <p class="hint">Bind-gemountete Key-Dateien vom Host scheitern oft an SELinux, rootless Docker/userns-remap oder Docker Desktop. Details: docs/operations.md → Fehlersuche.</p>
+{{end}}
   <form method="post" action="/logout">{{template "csrf" .CSRF}}<button class="btn ghost small" type="submit">Abmelden</button></form>
 </div>
 {{end}}

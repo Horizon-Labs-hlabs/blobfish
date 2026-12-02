@@ -255,6 +255,28 @@ func (s *Server) audit(r *http.Request, action, detail string) {
 	s.Log.Info("audit", "user", user, "ip", clientIP(r), "action", action, "detail", detail)
 }
 
+func (s *Server) healthBackups(w http.ResponseWriter, r *http.Request) {
+	ps, err := s.A.Health(r.Context(), time.Now())
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("error\n"))
+		return
+	}
+	errs, warns := 0, 0
+	for _, p := range ps {
+		if p.Severity == "error" {
+			errs++
+		} else if !strings.HasPrefix(p.Key, "kit-") && p.Key != "masterkey" {
+			warns++
+		}
+	}
+	if errs+warns > 0 {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}
+	_, _ = fmt.Fprintf(w, "errors=%d warnings=%d\n", errs, warns)
+}
+
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func pathID(r *http.Request, name string) (int64, error) {
@@ -320,6 +342,9 @@ func preToken(r *http.Request) string {
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	// Monitoring endpoint (e.g. Uptime Kuma): 200 if all backups are healthy, 503 otherwise.
+	// Returns only counts, no details.
+	mux.HandleFunc("GET /healthz/backups", s.healthBackups)
 	mux.Handle("GET /static/", s.static)
 
 	mux.HandleFunc("GET /setup", s.setupForm)
@@ -367,6 +392,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/run", s.jobRun)
 	mux.HandleFunc("POST /jobs/{id}/delete", s.jobDelete)
 	mux.HandleFunc("POST /jobs/{id}/retention", s.jobRetention)
+	mux.HandleFunc("POST /jobs/{id}/accept-shrink", s.jobAcceptShrink)
 
 	mux.HandleFunc("GET /runs", s.runList)
 	mux.HandleFunc("GET /runs/{id}", s.runShow)
@@ -388,6 +414,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /settings/totp/start", s.totpStart)
 	mux.HandleFunc("POST /settings/totp/enable", s.totpEnable)
 	mux.HandleFunc("POST /settings/totp/disable", s.totpDisable)
+	mux.HandleFunc("POST /settings/notify", s.settingsNotify)
+	mux.HandleFunc("POST /settings/notify/test", s.settingsNotifyTest)
+	mux.HandleFunc("POST /settings/masterkey", s.settingsMasterKey)
 
 	return s.withRecover(s.withSecurityHeaders(s.withSession(s.withAccessControl(s.withCSRF(mux)))))
 }
@@ -432,7 +461,7 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 
 func (s *Server) withSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/healthz" {
+		if strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/healthz") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -469,7 +498,7 @@ var publicPaths = map[string]bool{"/login": true, "/setup": true, "/healthz": tr
 func (s *Server) withAccessControl(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if strings.HasPrefix(p, "/static/") || p == "/healthz" {
+		if strings.HasPrefix(p, "/static/") || p == "/healthz" || p == "/healthz/backups" {
 			next.ServeHTTP(w, r)
 			return
 		}

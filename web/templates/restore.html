@@ -25,6 +25,7 @@
     <label class="check"><input type="radio" name="conflict" value="skip" checked> überspringen (sicher, nichts wird überschrieben)</label>
     <label class="check"><input type="radio" name="conflict" value="ifdiff"> nur überschreiben, wenn verschieden (Größe/ETag)</label>
     <label class="check danger"><input type="radio" name="conflict" value="overwrite"> immer überschreiben</label>
+    <label>Passwort (nötig, sobald vorhandene Objekte überschrieben werden dürfen) <input type="password" name="current" autocomplete="current-password"></label>
   </fieldset>
   <label class="check"><input type="checkbox" name="verify" checked> Nach dem Upload zurücklesen und per SHA-256 prüfen (empfohlen, verdoppelt den Datenverkehr)</label>
   <label class="check"><input type="checkbox" name="restore_tags"> Objekt-Tags wiederherstellen (falls gesichert)</label>

@@ -1,7 +1,8 @@
 {{define "content"}}
 {{$d := .Data}}
 <h1>Übersicht</h1>
-{{range $d.Warnings}}<div class="flash warn">{{.}}</div>{{end}}
+{{range $d.Problems}}<div class="flash {{if eq .Severity "error"}}error{{else}}warn{{end}}">{{.Text}}{{if .Link}} <a href="{{.Link}}">Öffnen →</a>{{end}}</div>{{end}}
+{{if and (not $d.NotifyOK) $d.Jobs}}<div class="flash warn">Es sind keine Benachrichtigungen eingerichtet – fehlgeschlagene oder ausgebliebene Backups fallen nur hier auf. <a href="/settings#benachrichtigungen">Einrichten →</a></div>{{end}}
 
 {{if or (eq $d.NConns 0) (not $d.Repos) (not $d.Jobs)}}
 <section class="card">

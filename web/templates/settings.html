@@ -35,6 +35,50 @@
 </section>
 </div>
 
+<section class="card" id="benachrichtigungen">
+  <h2>Benachrichtigungen</h2>
+  <p class="muted small">Fehlgeschlagene Backups, Restores und Verifikationen werden immer gemeldet, ebenso ausgebliebene Backups und überfällige Verifikationen. Für Uptime-Monitore gibt es zusätzlich <code>/healthz/backups</code> (200 = alles in Ordnung, 503 = Probleme).</p>
+  {{with index .Errors "notify"}}<div class="flash error">{{.}}</div>{{end}}
+  <form method="post" action="/settings/notify" autocomplete="off">
+    {{template "csrf" .CSRF}}
+    <fieldset><legend>Webhook</legend>
+      <label>Webhook-URL (Slack, Mattermost, Discord, Rocket.Chat oder eigener Endpoint) <input name="webhook" placeholder="{{if $d.HasWebhook}}•••••• gespeichert – leer lassen zum Beibehalten{{else}}https://hooks.example.com/…{{end}}"></label>
+      {{if $d.HasWebhook}}<label class="check"><input type="checkbox" name="webhook_clear"> gespeicherte Webhook-URL entfernen</label>{{end}}
+    </fieldset>
+    <fieldset><legend>E-Mail (SMTP)</legend>
+      <div class="cols tight">
+        <label>SMTP-Server <input name="smtp_host" value="{{$d.Notify.SMTPHost}}" placeholder="leer = keine E-Mail"></label>
+        <label>Port <input type="number" name="smtp_port" value="{{$d.Notify.SMTPPort}}" min="1" max="65535"></label>
+        <label>Verschlüsselung
+          <select name="smtp_tls"><option value="starttls" {{if eq $d.Notify.SMTPTLS "starttls"}}selected{{end}}>STARTTLS (587)</option><option value="tls" {{if eq $d.Notify.SMTPTLS "tls"}}selected{{end}}>TLS (465)</option></select></label>
+        <label>Benutzer <input name="smtp_user" value="{{$d.Notify.SMTPUser}}"></label>
+        <label>Passwort <input type="password" name="smtp_password" autocomplete="new-password" {{if $d.HasSMTPPass}}placeholder="•••••• gespeichert"{{end}}></label>
+        <label>Absender <input name="from" value="{{$d.Notify.From}}" placeholder="blobfish@example.com"></label>
+      </div>
+      <label>Empfänger (mehrere durch Komma getrennt) <input name="to" value="{{join $d.Notify.To ", "}}"></label>
+    </fieldset>
+    <label class="check"><input type="checkbox" name="on_warning" {{if $d.Notify.OnWarning}}checked{{end}}> auch bei Warnungen melden (unvollständige Backups, Schrumpf-Schutz) – empfohlen</label>
+    <label class="check"><input type="checkbox" name="on_success" {{if $d.Notify.OnSuccess}}checked{{end}}> auch erfolgreiche Läufe melden</label>
+    <div class="inline-form">
+      <input type="password" name="current" placeholder="aktuelles Login-Passwort" required autocomplete="current-password">
+      <button class="btn primary" type="submit">Speichern</button>
+    </div>
+  </form>
+  <form method="post" action="/settings/notify/test">{{template "csrf" .CSRF}}<button class="btn small" type="submit">Testnachricht senden</button></form>
+  {{if not $d.Cfg.PublicURL}}<p class="hint">Tipp: Mit <code>BLOBFISH_PUBLIC_URL</code> enthalten die Meldungen direkte Links zur GUI.</p>{{end}}
+</section>
+
+<section class="card">
+  <h2>Schlüssel &amp; Löschschutz</h2>
+  <div class="kv"><span>Master-Key / Master-Passphrase gesichert</span>{{if $d.KeyConfirmed}}<span class="badge ok">bestätigt</span>{{else}}<span class="badge warn">offen</span>{{end}}</div>
+  {{if not $d.KeyConfirmed}}
+  <p class="small">Der Master-Key schützt die gespeicherten Zugangsdaten und die Konfigurationssicherungen in den Repositories. Lege {{if eq .KeyMode "passphrase"}}die Master-Passphrase{{else}}den Inhalt der Datei <code>secrets/master.key</code>{{end}} in deinem Passwort-Manager ab – getrennt vom Backup.</p>
+  <form method="post" action="/settings/masterkey" data-confirm="Ist der Master-Key sicher und getrennt vom Backup abgelegt?">{{template "csrf" .CSRF}}<button class="btn small" type="submit">Sicherung bestätigen</button></form>
+  {{end}}
+  <div class="kv"><span>Schutzfrist für Snapshots</span><strong>{{$d.Cfg.ProtectDays}} Tage</strong></div>
+  <p class="hint">Snapshots, die jünger als die Schutzfrist sind, entfernt blobfish nie, auch nicht nach geänderten Aufbewahrungsregeln. Ändern lässt sich die Frist nur auf dem Server (<code>BLOBFISH_PROTECT_DAYS</code>).</p>
+</section>
+
 <section class="card">
   <h2>System</h2>
   <div class="kv"><span>Schlüsselmodus</span><strong>{{if eq .KeyMode "passphrase"}}Passphrase (Argon2id, Entsperren nach Neustart){{else}}Key-Datei / Docker Secret{{end}}</strong></div>

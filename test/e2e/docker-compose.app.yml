@@ -12,18 +12,16 @@ services:
       BLOBFISH_KEY_MODE: ${KEY_MODE:-file}
       BLOBFISH_LOG_LEVEL: info
       TZ: Europe/Berlin
-    secrets: [blobfish_master_key]
     volumes:
       - bf-data:/data
+      - bf-key:/keys
       - bf-repos:/repos
     tmpfs: [/tmp, /run/blobfish, /mnt/blobfish]
     read_only: true
     cap_drop: [ALL]
     cap_add: [SYS_ADMIN, SETUID, SETGID, CHOWN, KILL, NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true", "apparmor:unconfined"]
-secrets:
-  blobfish_master_key:
-    file: ./data/master.key
 volumes:
+  bf-key:
   bf-data:
   bf-repos:

@@ -258,6 +258,10 @@ func (s *Server) restoreStart(w http.ResponseWriter, r *http.Request) {
 	default:
 		conflict = engine.ConflictSkip
 	}
+	if conflict != engine.ConflictSkip && !formBool(r, "dry_run") && !s.reauth(r) {
+		s.fail(w, r, errors.New("Dieser Konfliktmodus kann vorhandene Objekte im Ziel ersetzen – dafür das aktuelle Passwort angeben"), back)
+		return
+	}
 	prefix := strings.TrimSpace(r.FormValue("target_prefix"))
 	if len(prefix) > 1024 {
 		s.fail(w, r, errors.New("Ziel-Prefix zu lang"), back)

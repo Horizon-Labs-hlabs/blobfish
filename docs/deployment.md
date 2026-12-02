@@ -76,13 +76,16 @@ git clone <repo-url> blobfish && cd blobfish
 docker build -t blobfish:latest --build-arg VERSION=$(git describe --tags --always) .
 ```
 
-**Master-Key erzeugen** (schützt die gespeicherten S3-Zugangsdaten und Repository-Passwörter):
+**Master-Key erzeugen** (schützt die gespeicherten S3-Zugangsdaten und Repository-Passwörter). Er liegt im Docker-Volume `blobfish-key`, nur für root im Container lesbar:
 ```bash
-mkdir -p deploy/secrets
-docker run --rm blobfish:latest genkey > deploy/secrets/master.key
-sudo chown root:root deploy/secrets/master.key && sudo chmod 400 deploy/secrets/master.key
+cd deploy
+docker compose run --rm blobfish key init
 ```
-Den Inhalt der Datei zusätzlich in einem Passwort-Manager ablegen. Alternativ `BLOBFISH_KEY_MODE=passphrase` setzen; dann gibt es keine Datei, und nach jedem Neustart muss die Passphrase in der GUI eingegeben werden.
+Den ausgegebenen Key (64 Hex-Zeichen) **sofort im Passwort-Manager ablegen**; später anzeigen geht mit `docker compose exec blobfish blobfish key show`. Einen vorhandenen Key übernimmst du mit `docker compose run --rm -T blobfish key import < master.key`. Ein vorhandener Key wird nie überschrieben.
+
+Alternativen:
+- `BLOBFISH_KEY_MODE=passphrase`: kein Key auf dem Server; nach jedem Neustart muss die Passphrase in der GUI eingegeben werden.
+- Docker Secret statt Volume (Abschnitt `secrets` in der Compose-Datei): Die Host-Datei muss für root **im Container** lesbar sein. Unter SELinux, rootless Docker/userns-remap und Docker Desktop klappt das oft nicht; dann bleibt blobfish gesperrt (siehe [operations.md](operations.md#fehlersuche)).
 
 **Konfiguration** in `deploy/docker-compose.yml` anpassen:
 - `TZ`: Zeitzone für die Zeitpläne
@@ -92,7 +95,6 @@ Den Inhalt der Datei zusätzlich in einem Passwort-Manager ablegen. Alternativ `
 
 **Starten:**
 ```bash
-cd deploy
 docker compose up -d
 docker compose logs blobfish | grep -E "setup token|cert_sha256"
 ```
@@ -127,7 +129,11 @@ Der Proxy muss `Host` unverändert weitergeben (Caddy und Traefik tun das standa
 - [ ] TOTP für alle Konten aktiviert
 - [ ] getrennte, minimale S3-Zugangsdaten für Quelle und Ziel
 - [ ] NFS-Export auf die Host-IP beschränkt, eigenes Storage-Netz
-- [ ] Master-Key und Recovery-Kits offline gesichert, getrennt vom Backup
+- [ ] Master-Key und Recovery-Kits offline gesichert, getrennt vom Backup; Sicherung in der GUI bestätigt
+- [ ] **Unveränderliche Snapshots auf dem NAS** für den Export aktiviert (ZFS/TrueNAS-Snapshot-Aufgabe, Synology „Immutable Snapshots“ …) mit einer Aufbewahrung, die der blobfish-Host nicht verkürzen kann. Das ist der einzige Schutz, wenn der blobfish-Host selbst kompromittiert wird (siehe [SECURITY.md](../SECURITY.md#bedrohungsmodell-löschen-von-produktivdaten-und-backups)).
+- [ ] Produktiv-Bucket mit Versionierung bzw. Object Lock; blobfish-Quell-Zugangsdaten ohne Löschrechte
+- [ ] Benachrichtigungen eingerichtet und Testnachricht empfangen; `/healthz/backups` im Monitoring
+- [ ] `BLOBFISH_PROTECT_DAYS` passend zur Reaktionszeit gesetzt (Standard 14 Tage)
 - [ ] Verifikation nach Zeitplan aktiv; regelmäßig einen Probe-Restore durchführen
 - [ ] Hosts mit AppArmor: `apparmor:unconfined` nur, wenn NFS genutzt wird. Ohne NFS die Zeilen `SYS_ADMIN` und `apparmor:unconfined` aus der Compose-Datei entfernen.
 - [ ] SELinux-Hosts (Fedora/RHEL): bei Mount-Fehlern `security_opt: label=disable` ergänzen oder eine passende Policy verwenden

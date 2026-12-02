@@ -37,6 +37,15 @@ const (
 	TagListedAt = "blobfish:listed-at"
 	TagObjects  = "blobfish:objects"
 	TagBytes    = "blobfish:bytes"
+	// TagShrink marks a snapshot whose source shrank suspiciously ("suspect") until the
+	// operator confirms the new size ("accepted"). Retention is suspended meanwhile.
+	TagShrink = "blobfish:shrink-guard"
+)
+
+// Shrink guard states.
+const (
+	ShrinkSuspect  = "suspect"
+	ShrinkAccepted = "accepted"
 )
 
 // SourceFor returns the kopia source identity of a job.
@@ -63,6 +72,11 @@ type BackupParams struct {
 	Parallelism int
 	Compression string
 	Retention   policy.RetentionPolicy
+	// ShrinkGuardPct suspends retention when the number of objects drops by more than this
+	// percentage compared to the last trusted snapshot (0 = off; an empty source always triggers).
+	ShrinkGuardPct int
+	// ProtectDays: snapshots younger than this are never removed by retention.
+	ProtectDays int
 }
 
 // BackupResult summarizes a backup.
@@ -84,6 +98,12 @@ type BackupResult struct {
 	S3BytesRead     int64  `json:"s3BytesRead"`
 	Excluded        int64  `json:"excluded"`
 	ExpiredSnaps    int    `json:"expiredSnapshots"`
+	ProtectedSnaps  int    `json:"protectedSnapshots"`
+	Stored          int64  `json:"stored"`      // objects actually stored in the snapshot
+	Missing         int64  `json:"missing"`     // listed but not stored (unreadable)
+	PrevObjects     int64  `json:"prevObjects"` // objects in the last trusted snapshot
+	ShrinkGuard     bool   `json:"shrinkGuard"` // retention suspended because the source shrank
+	ShrinkReason    string `json:"shrinkReason,omitempty"`
 	Incomplete      string `json:"incomplete,omitempty"`
 	DurationSeconds int64  `json:"durationSeconds"`
 }
@@ -151,6 +171,10 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 	if err != nil {
 		return nil, fmt.Errorf("find previous snapshots: %w", err)
 	}
+	allSnaps, err := snapshot.ListSnapshots(ctx, rep, si)
+	if err != nil {
+		return nil, fmt.Errorf("list snapshots: %w", err)
+	}
 	var prevRoot fs.Directory
 	if len(prev) > 0 {
 		if e, err := snapshotfs.SnapshotRoot(rep, prev[0]); err == nil {
@@ -200,16 +224,36 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 		man.Description = "blobfish job " + p.JobName
 		man.Tags = map[string]string{TagBucket: p.Bucket, TagPrefix: prefix, TagEndpoint: p.Endpoint, TagJob: p.JobName, TagListedAt: listedAt.Format(time.RFC3339),
 			TagObjects: strconv.FormatInt(stats.Objects.Load(), 10), TagBytes: strconv.FormatInt(stats.Bytes.Load(), 10)}
+
+		// Completeness: every listed object must be in the snapshot. Each listed directory
+		// (including the root) carries exactly one metadata sidecar file.
+		if ds := man.RootEntry.DirSummary; ds != nil {
+			res.Stored = ds.TotalFileCount - (stats.Dirs.Load() + 1)
+		}
+		res.Missing = max(0, stats.Objects.Load()-res.Stored)
+
+		// Shrink guard against misconfigured/faulty sources (empty or truncated listings).
+		res.PrevObjects = lastTrustedObjects(allSnaps)
+		if reason := shrinkCheck(res.PrevObjects, res.Stored, p.ShrinkGuardPct); reason != "" {
+			res.ShrinkGuard, res.ShrinkReason = true, reason
+			man.Tags[TagShrink] = ShrinkSuspect
+		}
+
 		id, err := snapshot.SaveSnapshot(ctx, w, man)
 		if err != nil {
 			return fmt.Errorf("save snapshot: %w", err)
 		}
 		res.SnapshotID = string(id)
-		expired, err := policy.ApplyRetentionPolicy(ctx, w, si, true)
+		if res.ShrinkGuard || suspectPending(allSnaps) {
+			log("warn", "retention suspended: "+firstNonEmpty(res.ShrinkReason, "an earlier snapshot is still flagged by the shrink guard")+
+				" – confirm the new size on the job page once the source is verified")
+			return nil
+		}
+		deleted, protected, err := expire(ctx, w, si, nil, protectBefore(p.ProtectDays), false)
 		if err != nil {
 			return fmt.Errorf("retention: %w", err)
 		}
-		res.ExpiredSnaps = len(expired)
+		res.ExpiredSnaps, res.ProtectedSnaps = deleted, protected
 		return nil
 	})
 	if err != nil {
@@ -225,6 +269,9 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 	}
 	// counts exclude blobfish's per-directory metadata files
 	res.Files, res.Dirs, res.TotalBytes = stats.Objects.Load(), stats.Dirs.Load(), stats.Bytes.Load()
+	if res.Missing > 0 {
+		log("error", fmt.Sprintf("snapshot incomplete: %d of %d listed objects could not be stored (see errors above)", res.Missing, res.Files))
+	}
 	res.HashedFiles, res.HashedBytes = man.Stats.NonCachedFiles, prog.HashedBytes.Load()
 	res.CachedFiles, res.CachedBytes = man.Stats.CachedFiles, prog.CachedBytes.Load()
 	res.UploadedBytes = prog.UploadedBytes.Load()
@@ -269,26 +316,24 @@ func RetentionFrom(latest, hourly, daily, weekly, monthly, annual int) policy.Re
 	}
 }
 
+// ErrShrinkPending is returned when retention is requested while the shrink guard flagged a snapshot.
+var ErrShrinkPending = errors.New("Aufbewahrung ausgesetzt: der Schrumpf-Schutz hat einen Snapshot markiert – erst die neue Größe bestätigen")
+
 // ApplyRetention stores the job's current retention policy for a source and expires
-// snapshots accordingly (without running a backup). Returns the number of removed snapshots.
-func ApplyRetention(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo, rp policy.RetentionPolicy, dryRun bool) (int, error) {
-	if dryRun {
-		// evaluate the new rules without writing anything
-		snaps, err := snapshot.ListSnapshots(ctx, rep, si)
-		if err != nil {
-			return 0, err
-		}
-		rp.ComputeRetentionReasons(snaps)
-		n := 0
-		for _, m := range snaps {
-			if len(m.RetentionReasons) == 0 && len(m.Pins) == 0 {
-				n++
-			}
-		}
-		return n, nil
+// snapshots accordingly (without running a backup). Snapshots younger than protectDays
+// are never removed. Returns removed and protected counts.
+func ApplyRetention(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo, rp policy.RetentionPolicy, protectDays int, dryRun bool) (deleted, protected int, err error) {
+	snaps, err := snapshot.ListSnapshots(ctx, rep, si)
+	if err != nil {
+		return 0, 0, err
 	}
-	var n int
-	err := repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "blobfish-retention"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+	if suspectPending(snaps) {
+		return 0, 0, ErrShrinkPending
+	}
+	if dryRun {
+		return countExpired(snaps, rp, protectBefore(protectDays))
+	}
+	err = repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "blobfish-retention"}, func(ctx context.Context, w repo.RepositoryWriter) error {
 		pol, err := policy.GetDefinedPolicy(ctx, w, si)
 		if err != nil || pol == nil {
 			pol = &policy.Policy{}
@@ -297,11 +342,141 @@ func ApplyRetention(ctx context.Context, rep repo.Repository, si snapshot.Source
 		if err := policy.SetPolicy(ctx, w, si, pol); err != nil {
 			return err
 		}
-		ids, err := policy.ApplyRetentionPolicy(ctx, w, si, true)
-		n = len(ids)
+		deleted, protected, err = expire(ctx, w, si, &rp, protectBefore(protectDays), false)
 		return err
 	})
+	return deleted, protected, err
+}
+
+// AcceptShrink marks flagged snapshots of a source as accepted (operator confirmed the new size).
+func AcceptShrink(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo) (int, error) {
+	n := 0
+	err := repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "blobfish-shrink-accept"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+		snaps, err := snapshot.ListSnapshots(ctx, w, si)
+		if err != nil {
+			return err
+		}
+		for _, m := range snaps {
+			if m.Tags[TagShrink] == ShrinkSuspect {
+				m.Tags[TagShrink] = ShrinkAccepted
+				if err := snapshot.UpdateSnapshot(ctx, w, m); err != nil {
+					return err
+				}
+				n++
+			}
+		}
+		return nil
+	})
 	return n, err
+}
+
+// ShrinkPending reports whether a source has a snapshot flagged by the shrink guard.
+func ShrinkPending(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo) (bool, error) {
+	snaps, err := snapshot.ListSnapshots(ctx, rep, si)
+	if err != nil {
+		return false, err
+	}
+	return suspectPending(snaps), nil
+}
+
+func suspectPending(snaps []*snapshot.Manifest) bool {
+	for _, m := range snaps {
+		if m.Tags[TagShrink] == ShrinkSuspect {
+			return true
+		}
+	}
+	return false
+}
+
+// lastTrustedObjects returns the object count of the newest snapshot not flagged as suspect.
+func lastTrustedObjects(snaps []*snapshot.Manifest) int64 {
+	var best *snapshot.Manifest
+	for _, m := range snaps {
+		if m.Tags[TagShrink] == ShrinkSuspect || m.Tags[TagObjects] == "" {
+			continue
+		}
+		if best == nil || m.StartTime.After(best.StartTime) {
+			best = m
+		}
+	}
+	if best == nil {
+		return -1 // no reference yet (first backup)
+	}
+	n, _ := strconv.ParseInt(best.Tags[TagObjects], 10, 64)
+	return n
+}
+
+// shrinkCheck returns a reason when the new object count is implausible compared to the reference.
+func shrinkCheck(prev, cur int64, pct int) string {
+	if prev <= 0 {
+		return ""
+	}
+	if cur == 0 {
+		return fmt.Sprintf("source is empty (previous snapshot: %d objects) – wrong prefix, missing permissions or deleted data?", prev)
+	}
+	if pct > 0 && cur*100 < prev*int64(100-pct) {
+		return fmt.Sprintf("object count dropped from %d to %d (more than %d%%)", prev, cur, pct)
+	}
+	return ""
+}
+
+func protectBefore(days int) time.Time {
+	return time.Now().AddDate(0, 0, -max(0, days))
+}
+
+func countExpired(snaps []*snapshot.Manifest, rp policy.RetentionPolicy, before time.Time) (deleted, protected int, err error) {
+	rp.ComputeRetentionReasons(snaps)
+	for _, m := range snaps {
+		if len(m.RetentionReasons) > 0 || len(m.Pins) > 0 {
+			continue
+		}
+		if m.StartTime.ToTime().After(before) {
+			protected++
+		} else {
+			deleted++
+		}
+	}
+	return deleted, protected, nil
+}
+
+// expire removes snapshots that no retention rule keeps, except those younger than `before`
+// (deletion protection). rp overrides the stored policy when non-nil.
+func expire(ctx context.Context, w repo.RepositoryWriter, si snapshot.SourceInfo, rp *policy.RetentionPolicy, before time.Time, dry bool) (deleted, protected int, err error) {
+	snaps, err := snapshot.ListSnapshots(ctx, w, si)
+	if err != nil {
+		return 0, 0, err
+	}
+	if rp == nil {
+		pol, _, _, err := policy.GetEffectivePolicy(ctx, w, si)
+		if err != nil {
+			return 0, 0, err
+		}
+		rp = &pol.RetentionPolicy
+	}
+	rp.ComputeRetentionReasons(snaps)
+	for _, m := range snaps {
+		if len(m.RetentionReasons) > 0 || len(m.Pins) > 0 {
+			continue
+		}
+		if m.StartTime.ToTime().After(before) {
+			protected++
+			continue
+		}
+		if !dry {
+			if err := w.DeleteManifest(ctx, m.ID); err != nil {
+				return deleted, protected, err
+			}
+		}
+		deleted++
+	}
+	return deleted, protected, nil
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // HumanBytes formats a byte count.

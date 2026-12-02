@@ -14,14 +14,12 @@ FILES="-f docker-compose.app.yml"
 DC="docker compose $FILES"
 
 mkdir -p data
-# The master key must be owned by root (0400) like in production: root in the container has no
-# CAP_DAC_OVERRIDE and cannot read a key owned by the CI/host user. Fresh key per run (DB is reset too).
-rm -f data/master.key
-docker run --rm -v "$PWD/data:/d" --entrypoint sh blobfish:dev -c \
-  '/usr/local/bin/blobfish genkey > /d/master.key && chown 0:0 /d/master.key && chmod 400 /d/master.key'
+rm -f data/master.key   # legacy location (now: key volume)
 [ -f data/gui-test-credentials.txt ] || { printf 'user=admin\npassword=%s\n' "$(openssl rand -base64 18)" > data/gui-test-credentials.txt; chmod 600 data/gui-test-credentials.txt; }
 docker volume create blobfish-gomod >/dev/null; docker volume create blobfish-gocache >/dev/null
 docker compose -f docker-compose.app.yml -f docker-compose.nfs.yml down -v >/dev/null 2>&1 || true
+# master key in the key volume, created exactly like in production (docs/deployment.md)
+$DC run --rm -T --no-deps blobfish key init >/dev/null 2>&1
 $DC up -d >/dev/null
 
 # wait_for <service> <log pattern> <what>: fail with the service logs if it does not become ready

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -330,20 +331,23 @@ type Repository struct {
 	NextVerify          *time.Time
 	NextMaintenance     *time.Time
 	Stats               string
+	CreatedAt           time.Time
 }
 
-const repoCols = `id, name, kind, nfs_server, nfs_export, nfs_version, nfs_options, local_path, subdir, password, initialized, kit_confirmed, verify_schedule, verify_percent, maintenance_schedule, next_verify, next_maintenance, stats`
+const repoCols = `id, name, kind, nfs_server, nfs_export, nfs_version, nfs_options, local_path, subdir, password, initialized, kit_confirmed, verify_schedule, verify_percent, maintenance_schedule, next_verify, next_maintenance, stats, created_at`
 
 func scanRepo(row interface{ Scan(...any) error }) (*Repository, error) {
 	r := &Repository{}
 	var ini, kit int
 	var nv, nm sql.NullInt64
-	err := row.Scan(&r.ID, &r.Name, &r.Kind, &r.NFSServer, &r.NFSExport, &r.NFSVersion, &r.NFSOptions, &r.LocalPath, &r.Subdir, &r.Password, &ini, &kit, &r.VerifySchedule, &r.VerifyPercent, &r.MaintenanceSchedule, &nv, &nm, &r.Stats)
+	var created int64
+	err := row.Scan(&r.ID, &r.Name, &r.Kind, &r.NFSServer, &r.NFSExport, &r.NFSVersion, &r.NFSOptions, &r.LocalPath, &r.Subdir, &r.Password, &ini, &kit, &r.VerifySchedule, &r.VerifyPercent, &r.MaintenanceSchedule, &nv, &nm, &r.Stats, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	r.Initialized, r.KitConfirmed = ini == 1, kit == 1
 	r.NextVerify, r.NextMaintenance = nullTime(nv), nullTime(nm)
+	r.CreatedAt = time.Unix(created, 0)
 	return r, err
 }
 
@@ -452,20 +456,24 @@ type Job struct {
 	Parallelism  int
 	BackupTags   bool
 	NextRun      *time.Time
+	ShrinkGuard  int // percent, 0 = only empty sources trigger
+	CreatedAt    time.Time
 }
 
-const jobCols = `id, name, bucket_id, repository_id, prefix, includes, excludes, schedule, enabled, keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, compression, parallelism, backup_tags, next_run`
+const jobCols = `id, name, bucket_id, repository_id, prefix, includes, excludes, schedule, enabled, keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, compression, parallelism, backup_tags, next_run, shrink_guard_pct, created_at`
 
 func scanJob(row interface{ Scan(...any) error }) (*Job, error) {
 	j := &Job{}
 	var en, bt int
 	var nr sql.NullInt64
+	var created int64
 	err := row.Scan(&j.ID, &j.Name, &j.BucketID, &j.RepositoryID, &j.Prefix, &j.Includes, &j.Excludes, &j.Schedule, &en,
-		&j.KeepLatest, &j.KeepHourly, &j.KeepDaily, &j.KeepWeekly, &j.KeepMonthly, &j.KeepAnnual, &j.Compression, &j.Parallelism, &bt, &nr)
+		&j.KeepLatest, &j.KeepHourly, &j.KeepDaily, &j.KeepWeekly, &j.KeepMonthly, &j.KeepAnnual, &j.Compression, &j.Parallelism, &bt, &nr, &j.ShrinkGuard, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	j.Enabled, j.BackupTags = en == 1, bt == 1
+	j.CreatedAt = time.Unix(created, 0)
 	j.NextRun = nullTime(nr)
 	return j, err
 }
@@ -473,9 +481,9 @@ func scanJob(row interface{ Scan(...any) error }) (*Job, error) {
 // SaveJob inserts or updates a job.
 func (s *Store) SaveJob(ctx context.Context, j *Job) error {
 	args := []any{j.Name, j.BucketID, j.RepositoryID, j.Prefix, j.Includes, j.Excludes, j.Schedule, b2i(j.Enabled),
-		j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual, j.Compression, j.Parallelism, b2i(j.BackupTags), timePtrToNull(j.NextRun)}
+		j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual, j.Compression, j.Parallelism, b2i(j.BackupTags), timePtrToNull(j.NextRun), j.ShrinkGuard}
 	if j.ID == 0 {
-		r, err := s.DB.ExecContext(ctx, `INSERT INTO jobs(name, bucket_id, repository_id, prefix, includes, excludes, schedule, enabled, keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, compression, parallelism, backup_tags, next_run, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		r, err := s.DB.ExecContext(ctx, `INSERT INTO jobs(name, bucket_id, repository_id, prefix, includes, excludes, schedule, enabled, keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, compression, parallelism, backup_tags, next_run, shrink_guard_pct, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			append(args, time.Now().Unix())...)
 		if err != nil {
 			return err
@@ -483,7 +491,7 @@ func (s *Store) SaveJob(ctx context.Context, j *Job) error {
 		j.ID, err = r.LastInsertId()
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `UPDATE jobs SET name=?, bucket_id=?, repository_id=?, prefix=?, includes=?, excludes=?, schedule=?, enabled=?, keep_latest=?, keep_hourly=?, keep_daily=?, keep_weekly=?, keep_monthly=?, keep_annual=?, compression=?, parallelism=?, backup_tags=?, next_run=? WHERE id=?`,
+	_, err := s.DB.ExecContext(ctx, `UPDATE jobs SET name=?, bucket_id=?, repository_id=?, prefix=?, includes=?, excludes=?, schedule=?, enabled=?, keep_latest=?, keep_hourly=?, keep_daily=?, keep_weekly=?, keep_monthly=?, keep_annual=?, compression=?, parallelism=?, backup_tags=?, next_run=?, shrink_guard_pct=? WHERE id=?`,
 		append(args, j.ID)...)
 	return err
 }
@@ -731,4 +739,39 @@ func (s *Store) RunLogs(ctx context.Context, runID int64, limit int) ([]LogLine,
 func (s *Store) PruneRuns(ctx context.Context, before time.Time) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?`, before.Unix())
 	return err
+}
+
+// LastFinished returns the finish time of the newest run of a kind with one of the given
+// statuses for a job (jobID > 0) or repository (repoID > 0); nil if none.
+func (s *Store) LastFinished(ctx context.Context, kind string, jobID, repoID int64, statuses ...string) (*time.Time, error) {
+	q := `SELECT MAX(finished_at) FROM runs WHERE kind = ?`
+	args := []any{kind}
+	if jobID > 0 {
+		q += ` AND job_id = ?`
+		args = append(args, jobID)
+	}
+	if repoID > 0 {
+		q += ` AND repository_id = ?`
+		args = append(args, repoID)
+	}
+	if len(statuses) > 0 {
+		q += ` AND status IN (?` + strings.Repeat(",?", len(statuses)-1) + `)`
+		for _, st := range statuses {
+			args = append(args, st)
+		}
+	}
+	var v sql.NullInt64
+	if err := s.DB.QueryRowContext(ctx, q, args...).Scan(&v); err != nil {
+		return nil, err
+	}
+	return nullTime(v), nil
+}
+
+// LastRunOfKind returns the newest finished run of a kind for a repository (nil if none).
+func (s *Store) LastRunOfKind(ctx context.Context, kind string, repoID int64) (*Run, error) {
+	r, err := scanRun(s.DB.QueryRowContext(ctx, `SELECT `+runCols+` FROM runs WHERE kind = ? AND repository_id = ? AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`, kind, repoID))
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	return r, err
 }

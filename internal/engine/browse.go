@@ -78,6 +78,9 @@ func ListSources(ctx context.Context, rep repo.Repository) ([]SourceSummary, err
 	}
 	var out []SourceSummary
 	for _, s := range srcs {
+		if s == ConfigSource {
+			continue // blobfish's own configuration backup, not an S3 source
+		}
 		snaps, err := snapshot.ListSnapshots(ctx, rep, s)
 		if err != nil {
 			return nil, err

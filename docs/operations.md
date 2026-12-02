@@ -6,7 +6,27 @@
 - **Verlauf**: alle Backups, Restores, Verifikationen und Maintenance-Läufe mit Protokoll. Status *mit Warnungen* heißt: Einzelne Objekte konnten nicht gelesen werden, z. B. weil sie während des Backups gelöscht wurden. Welche, steht im Protokoll.
 - **Einstellungen → Audit-Log**: Logins, Konfigurationsänderungen, Restores, Downloads.
 
-blobfish verschickt keine E-Mail- oder Chat-Benachrichtigungen. Für Alarme den Container-Status überwachen (siehe *Monitoring*) und den Verlauf regelmäßig ansehen.
+### Benachrichtigungen
+
+*Einstellungen → Benachrichtigungen*: Webhook (Slack, Mattermost, Discord, Rocket.Chat oder eigener Endpoint) und/oder E-Mail (SMTP mit STARTTLS bzw. TLS). Gemeldet werden:
+
+| Ereignis | Wann |
+|---|---|
+| Lauf fehlgeschlagen | immer (Backup, Restore, Verifikation, Maintenance) |
+| Lauf mit Warnungen | unvollständiger Snapshot, Schrumpf-Schutz ausgelöst (standardmäßig an) |
+| Backup überfällig | ein geplantes Backup ist ausgeblieben (Container aus, gesperrt, hängt …); Kulanz: halbes Intervall, mindestens 1 h |
+| Verifikation überfällig | zwei Verifikations-Intervalle ohne erfolgreiche Prüfung |
+| Erfolg | optional |
+
+Mit „Testnachricht senden“ prüfst du die Einstellungen. Für Links in den Meldungen `BLOBFISH_PUBLIC_URL=https://backup.example.lan:8443` setzen. Im Passphrase-Modus kann blobfish vor dem Entsperren keine Meldungen senden, weil auch die Benachrichtigungs-Zugangsdaten versiegelt sind. Dafür ist `/healthz/backups` da (siehe *Monitoring*).
+
+### Schrumpf-Schutz
+
+Enthält ein Backup keine oder deutlich weniger Objekte als der letzte vertrauenswürdige Snapshot (Schwelle je Job, Standard 50 %), speichert blobfish den Snapshot, **setzt aber die Aufbewahrung aus** und meldet das. Ursachen sind meist ein falscher Prefix, entzogene Rechte oder tatsächlich gelöschte Daten. Prüfe die Quelle; ist die neue Größe korrekt, bestätige sie auf der Job-Seite mit deinem Passwort. Bis dahin werden keine alten Snapshots gelöscht.
+
+### Löschschutz
+
+Snapshots, die jünger als `BLOBFISH_PROTECT_DAYS` Tage sind (Standard 14), entfernt blobfish nie, egal wie die Aufbewahrungsregeln eingestellt sind. Die Frist lässt sich nur auf dem Host ändern und gibt dir nach einem Vorfall Zeit, zu reagieren.
 
 ## Zeitpläne und Speicherfreigabe
 
@@ -25,8 +45,8 @@ Geänderte Aufbewahrungsregeln greifen beim nächsten Backup, oder sofort über 
 | Was | Warum | Wie |
 |---|---|---|
 | **Recovery-Kit** je Repository | einziges Mittel, ein Repository ohne `/data` wieder zu öffnen | beim Anlegen herunterladen; ausdrucken bzw. in den Passwort-Manager |
-| **Master-Key** (`deploy/secrets/master.key`) bzw. die Passphrase | entschlüsselt die gespeicherten S3-Zugangsdaten | Passwort-Manager |
-| Volume `blobfish-data` (`/data`) | Konfiguration, Jobs, Verlauf, Audit-Log (optional; ohne geht es per Recovery-Kit + Neukonfiguration) | siehe unten |
+| **Master-Key** (Volume `blobfish-key`) bzw. die Passphrase | entschlüsselt die gespeicherten S3-Zugangsdaten | Passwort-Manager; anzeigen mit `docker compose exec blobfish blobfish key show` |
+| Volume `blobfish-data` (`/data`) | Verlauf und Audit-Log; die Konfiguration selbst sichert blobfish automatisch in jedes Repository | optional, siehe unten |
 
 ```bash
 docker compose -f deploy/docker-compose.yml stop blobfish
@@ -49,7 +69,8 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ## Monitoring
 
-- **Healthcheck**: Der Container meldet `healthy`/`unhealthy` (`docker ps`, bzw. der Docker-Healthcheck in deinem Monitoring). Endpoint: `GET /healthz`.
+- **Healthcheck**: Der Container meldet `healthy`/`unhealthy` (`docker ps`, bzw. der Docker-Healthcheck in deinem Monitoring). Endpoint: `GET /healthz` (Prozess lebt).
+- **Backup-Status**: `GET /healthz/backups` liefert `200 errors=0 warnings=0`, wenn alles in Ordnung ist, sonst `503`. Fehlgeschlagen sind dann z. B. ein letztes Backup oder eine Verifikation, ein Backup ist überfällig, oder blobfish ist gesperrt. Die Antwort enthält nur Zahlen, keine Details. Ideal für Uptime Kuma, Zabbix oder Prometheus Blackbox; funktioniert auch, wenn blobfish gesperrt ist und selbst keine Meldungen senden kann.
 - **Logs**: JSON auf stdout (`docker compose logs -f blobfish`), geeignet für Loki, ELK und Ähnliches. Fehlgeschlagene Läufe erscheinen mit `"level":"ERROR"` und der Run-ID.
 - **Log-Level**: `BLOBFISH_LOG_LEVEL=debug` zeigt zusätzlich jeden S3-Download (nur zur Fehlersuche).
 
@@ -61,7 +82,7 @@ docker compose -f deploy/docker-compose.yml up -d
 | `mount fehlgeschlagen: … permission denied` beim Mount | AppArmor blockiert mount(2): `security_opt: apparmor:unconfined`; SELinux: `label=disable` |
 | `mount fehlgeschlagen: … access denied by server` | Export nicht für die Host-IP freigegeben oder kein NFSv4 aktiviert |
 | Repository anlegen: `permission denied` | Export nicht für UID/GID 10001 beschreibbar (`all_squash,anonuid=10001,anongid=10001`) |
-| GUI zeigt „gesperrt“ | Key-Datei-Modus: Datei fehlt, falsche Rechte (muss root gehören, 0400) oder falscher Key, Details im Log. Passphrase-Modus: in der GUI entsperren |
+| GUI zeigt „gesperrt“ – Ursache steht auf der Seite und im Log | **`… does not exist`**: Key noch nicht angelegt → `docker compose run --rm blobfish key init` (neu) bzw. `… -T blobfish key import < master.key`, dann `docker compose restart blobfish`. **`… not accessible inside the container (stat … permission denied)`** bzw. **`not readable`**: bind-gemountete Key-Datei (Docker Secret), die SELinux, rootless Docker/userns-remap oder Docker Desktop blockieren → Key ins Volume importieren (wie oben) und den `secrets`-Abschnitt entfernen. **`does not match this installation`**: falscher Key für diese Datenbank. Passphrase-Modus: in der GUI entsperren |
 | „CSRF-Token ungültig“ / 403 hinter Proxy | Proxy ändert den `Host`-Header oder setzt einen fremden `Origin`; Seite neu laden |
 | S3: `SignatureDoesNotMatch`, `InvalidDigest`, `XAmzContentSHA256Mismatch` | in der Verbindung *Kompatibilitätsmodus* bzw. *Path-Style* aktivieren; Uhrzeit prüfen |
 | Backup „mit Warnungen“, Objekte fehlen | Objekte wurden während des Backups geändert oder gelöscht; beim nächsten Lauf werden sie wieder gesichert |
@@ -72,7 +93,7 @@ docker compose -f deploy/docker-compose.yml up -d
 ## Umzug auf einen anderen Host
 
 1. Alten Container stoppen. Wurde der Export als NFS gemountet, wird er dabei ausgehängt.
-2. Volume `/data` (siehe oben) und Master-Key auf den neuen Host kopieren, NFS-Export für die neue IP freigeben.
+2. Volume `/data` (siehe oben) auf den neuen Host kopieren, dort den Master-Key mit `docker compose run --rm -T blobfish key import < master.key` übernehmen, NFS-Export für die neue IP freigeben.
 3. Neuen Container starten. Repositories, Jobs und Verlauf sind wieder da.
 
 Ohne `/data` geht es über *Repository einbinden → Bestehendes verbinden* mit dem Recovery-Kit (siehe [disaster-recovery.md](disaster-recovery.md)).

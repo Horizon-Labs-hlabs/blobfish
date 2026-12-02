@@ -23,7 +23,7 @@
 
 ## Master-Key
 
-- **Key-Datei-Modus** (Standard): Der Key liegt als Docker Secret vor, nur für root lesbar. Der root-Supervisor liest ihn und übergibt ihn per Pipe an den unprivilegierten App-Prozess. Die App kann die Datei selbst nicht lesen.
+- **Key-Datei-Modus** (Standard): Der Key liegt im Volume `blobfish-key` (`/keys`, Verzeichnis 0700, Datei 0400, root), erzeugt mit `blobfish key init` bzw. übernommen mit `key import`. Ein Docker Secret ist als Alternative möglich. Der root-Supervisor liest den Key und übergibt ihn per Pipe an den unprivilegierten App-Prozess. Die App (UID 10001) kann `/keys` nicht einmal öffnen. Ein vorhandener Key wird nie überschrieben.
 - **Passphrase-Modus**: Der Key existiert nur im RAM. Nach jedem Neustart ist blobfish gesperrt, bis ein angemeldeter Benutzer die Passphrase eingibt; geplante Läufe pausieren so lange.
 - Den Master-Key bzw. die Passphrase getrennt sichern. Geht er verloren, sind nur die *gespeicherten Zugangsdaten* unbrauchbar. Die Backups selbst bleiben mit dem **Recovery-Kit** wiederherstellbar.
 
@@ -53,6 +53,27 @@
 - S3-Ziel: SHA-256-Prüfsumme pro Request/Part (serverseitig geprüft) bzw. Content-MD5 im Kompatibilitätsmodus, optional Rücklesen und Vergleich.
 - Verifikations-Jobs prüfen alle Snapshots und lesen einen einstellbaren Anteil vollständig. Manipulierte Pack-Dateien werden erkannt (siehe Integrationstest).
 - Objekte, deren Namen kopia sonst als Steuerdateien interpretieren würde (`.kopiaignore`, `CACHEDIR.TAG`), werden als normale Daten behandelt.
+- **Vollständigkeit:** Nach jedem Backup vergleicht blobfish die Zahl der gelisteten mit der Zahl der gespeicherten Objekte. Abweichungen machen den Lauf zu „mit Warnungen“, werden im Protokoll aufgeführt und gemeldet.
+- **Fehlerhafte Quellen:** blobfish schreibt nie in Quell-Buckets. Ändert sich ein Objekt während des Downloads, wird es abgelehnt (412/Längenprüfung) und als fehlend gezählt, nie halb gesichert. Eine leere oder stark geschrumpfte Quelle (falscher Prefix, entzogene Rechte) löst den **Schrumpf-Schutz** aus: Der Snapshot wird gespeichert, die Aufbewahrung aber ausgesetzt, bis ein Benutzer die neue Größe mit Passwort bestätigt. So verdrängen leere Snapshots keine guten.
+
+## Bedrohungsmodell: Löschen von Produktivdaten *und* Backups
+
+| Angreifer hat … | Was blobfish verhindert | Was zusätzlich nötig ist |
+|---|---|---|
+| die S3-Zugangsdaten der **Quelle** (z. B. aus blobfish ausgelesen) | blobfish braucht nur Leserechte (siehe [docs/deployment.md](docs/deployment.md)); mit diesen Zugangsdaten lässt sich nichts löschen | Leserechte-Policy tatsächlich verwenden; Versionierung/Object Lock im Produktiv-Bucket |
+| Produktiv-Zugangsdaten und löscht alle Objekte | Die Backups bleiben unberührt. Der Schrumpf-Schutz verhindert, dass leere Snapshots die guten verdrängen, und meldet den Vorfall | – |
+| eine **GUI-Sitzung** von blobfish | Es gibt keine Funktion zum Löschen von Snapshots oder Repository-Daten. Aufbewahrung „jetzt anwenden“, überschreibende Restores, Bestätigen einer Verkleinerung und das Ändern der Benachrichtigungen verlangen das Passwort (bei aktivem TOTP reicht eine gestohlene Session allein nicht). Snapshots jünger als `BLOBFISH_PROTECT_DAYS` (Standard 14) entfernt die Aufbewahrung nie; die Frist ist nur auf dem Host änderbar | TOTP aktivieren; Benachrichtigungen einrichten (jede Änderung steht im Audit-Log) |
+| **root auf dem blobfish-Host** | nichts: Das NFS-Repository ist beschreibbar eingehängt | **Unveränderliche Snapshots auf dem Speicher** (ZFS/TrueNAS-Snapshots, Synology „Immutable Snapshots“, NetApp SnapLock …), deren Löschung der blobfish-Host nicht steuern kann; idealerweise zusätzlich eine Offline- oder Zweitkopie |
+
+Kurz: blobfish schützt vor Fehlbedienung, kompromittierten S3-Zugangsdaten und übernommenen GUI-Sitzungen. Gegen einen kompromittierten Backup-Host helfen nur Schutzmechanismen **im Speichersystem selbst**. Die gehören zu jedem produktiven Deployment dazu.
+
+## Nicht verlierbare Schlüssel
+
+| Was | Wo gesichert | Wiederherstellung |
+|---|---|---|
+| Repository-Passwort | Recovery-Kit (Pflicht beim Anlegen, Warnung bis zur Bestätigung) | Repository verbinden, kopia-CLI |
+| Master-Key / Passphrase | vom Betreiber (Warnung im Dashboard bis zur Bestätigung) | entschlüsselt die Zugangsdaten in der DB und in Konfigurationssicherungen |
+| Konfiguration inkl. versiegelter S3-Zugangsdaten | automatisch nach jedem Backup in jedem Repository (Quelle `blobfish-config`) | [docs/disaster-recovery.md](docs/disaster-recovery.md), im CI getestet (`test/e2e/dr.sh`) |
 
 ## Abhängigkeiten & Updates
 

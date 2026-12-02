@@ -36,8 +36,10 @@
 {{if and $v.Backup (not $r.Active)}}{{with $v.Backup}}{{if .SnapshotID}}
 <section class="card">
   <h2>Ergebnis</h2>
+  {{if .Missing}}<div class="flash error"><strong>Snapshot unvollständig:</strong> {{.Missing}} von {{.Files}} Objekten konnten nicht gesichert werden. Details im Protokoll unten; beim nächsten Lauf wird es erneut versucht.</div>{{end}}
+  {{if .ShrinkGuard}}<div class="flash warn"><strong>Schrumpf-Schutz ausgelöst:</strong> {{.ShrinkReason}}. Die Aufbewahrung ist ausgesetzt, bis die neue Größe auf der Job-Seite bestätigt wird.</div>{{end}}
   <div class="grid">
-    <div class="kv"><span>Objekte im Snapshot</span><strong>{{.Files}}</strong></div>
+    <div class="kv"><span>Gesichert / gelistet</span><strong>{{.Stored}} / {{.Files}}</strong></div>
     <div class="kv"><span>Gesamtgröße</span><strong>{{bytes .TotalBytes}}</strong></div>
     <div class="kv"><span>Neu/geändert gelesen</span><strong>{{.HashedFiles}} · {{bytes .HashedBytes}}</strong></div>
     <div class="kv"><span>Unverändert übernommen</span><strong>{{.CachedFiles}} · {{bytes .CachedBytes}}</strong></div>
@@ -46,7 +48,7 @@
     <div class="kv"><span>Aus S3 gelesen</span><strong>{{bytes .S3BytesRead}}</strong></div>
     <div class="kv"><span>Ausgeschlossen</span><strong>{{.Excluded}}</strong></div>
     <div class="kv"><span>Fehler (übersprungene Objekte)</span><strong>{{.IgnoredErrors}}</strong></div>
-    <div class="kv"><span>Durch Retention entfernte Snapshots</span><strong>{{.ExpiredSnaps}}</strong></div>
+    <div class="kv"><span>Durch Retention entfernte Snapshots</span><strong>{{.ExpiredSnaps}}{{if .ProtectedSnaps}} <span class="muted small">({{.ProtectedSnaps}} durch Schutzfrist erhalten)</span>{{end}}</strong></div>
   </div>
 </section>
 {{end}}{{end}}{{end}}
@@ -63,7 +65,9 @@
     <div class="kv"><span>Fehlgeschlagen</span><strong>{{.Failed}}</strong></div>
   </div>
   {{if .FailedPaths}}
-  <form method="post" action="/runs/{{$r.ID}}/retry">{{template "csrf" $.CSRF}}<button class="btn primary">Fehlgeschlagene Objekte erneut wiederherstellen</button></form>
+  <form method="post" action="/runs/{{$r.ID}}/retry" class="inline-form">{{template "csrf" $.CSRF}}
+    {{if ne $v.Params.Conflict "skip"}}<input type="password" name="current" placeholder="aktuelles Login-Passwort" required autocomplete="current-password">{{end}}
+    <button class="btn primary">Fehlgeschlagene Objekte erneut wiederherstellen</button></form>
   {{end}}
 </section>
 {{end}}{{end}}

@@ -9,6 +9,8 @@ package main
 
 import (
 	"crypto/tls"
+	"encoding/json"
+	"net"
 	"fmt"
 	"io"
 	"net/http"
@@ -192,7 +194,7 @@ func main() {
 	_, runPath := post("/jobs/"+jobID+"/run", url.Values{}, tok)
 	h = waitRun(runPath)
 	must(h, "erfolgreich", "backup 1")
-	must(h, "Objekte im Snapshot", "backup stats")
+	must(h, "Gesichert / gelistet", "backup stats")
 	step("Backup 1 erfolgreich")
 	_, runPath = post("/jobs/"+jobID+"/run", url.Values{}, tok)
 	h = waitRun(runPath)
@@ -207,10 +209,13 @@ func main() {
 		"enabled": {"on"}, "keep_latest": {"1"}, "compression": {"zstd"}, "parallelism": {"8"}, "excludes": {"**/*.tmp"}}, tok)
 	must(h, "Job gespeichert", "job update retention")
 	h, _ = post("/jobs/"+jobID+"/retention", url.Values{"dry_run": {"1"}}, tok)
-	must(h, "Vorschau: 1 Snapshot(s) würden", "retention preview")
+	must(h, "Vorschau: 0 Snapshot(s) würden", "retention preview")
+	must(h, "1 weitere(r) bleibt/bleiben wegen der Schutzfrist (14 Tage)", "protection in preview")
 	h, _ = post("/jobs/"+jobID+"/retention", url.Values{}, tok)
-	must(h, "1 Snapshot(s) entfernt", "retention apply")
-	step("Aufbewahrung per GUI: Vorschau und sofortige Anwendung")
+	must(h, "aktuelle Passwort angeben", "retention apply needs password")
+	h, _ = post("/jobs/"+jobID+"/retention", url.Values{"current": {pw}}, tok)
+	must(h, "0 Snapshot(s) entfernt. 1 weitere(r)", "retention apply honours protection")
+	step("Aufbewahrung: Vorschau, Passwortpflicht, Schutzfrist schützt junge Snapshots")
 
 	// browse
 	h, _ = get("/snapshots/" + repoID)
@@ -305,8 +310,12 @@ func main() {
 		if m == nil {
 			fail("no snapshot on nfs repo")
 		}
-		_, runPath = post("/snapshots/"+nfsRepo+"/s/"+m[1]+"/restore/start", url.Values{"path": {""}, "item": {"bilder"}, "target_bucket": {tb[1]},
+			h, _ = post("/snapshots/"+nfsRepo+"/s/"+m[1]+"/restore/start", url.Values{"path": {""}, "item": {"bilder"}, "target_bucket": {tb[1]},
 			"target_prefix": {"aus-nfs/"}, "conflict": {"overwrite"}, "verify": {"on"}}, tok)
+		must(h, "aktuelle Passwort angeben", "overwrite restore needs password")
+		step("Überschreibender Restore verlangt das Passwort")
+		_, runPath = post("/snapshots/"+nfsRepo+"/s/"+m[1]+"/restore/start", url.Values{"path": {""}, "item": {"bilder"}, "target_bucket": {tb[1]},
+			"target_prefix": {"aus-nfs/"}, "conflict": {"overwrite"}, "verify": {"on"}, "current": {pw}}, tok)
 		h = waitRun(runPath)
 		must(h, "<span>Nach Upload verifiziert</span><strong>2</strong>", "nfs restore verified")
 		step("Restore aus NFS-Repository verifiziert")
@@ -315,5 +324,73 @@ func main() {
 		must(h, "<span>Fehler</span><strong>0</strong>", "nfs verify")
 		step("Verifikation des NFS-Repositories ohne Fehler")
 	}
+	// configuration backup into the repository
+	h, _ = get("/repositories/" + repoID)
+	if regexp.MustCompile(`Letzte Konfigurationssicherung</span><span class="small">–`).MatchString(h) {
+		fail("no configuration backup recorded in repository stats")
+	}
+	step("Konfiguration von blobfish im Repository gesichert")
+
+	// notifications via webhook (receiver runs inside this test container)
+	got := make(chan map[string]any, 10)
+	go func() {
+		_ = http.ListenAndServe(":8099", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var m map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&m)
+			got <- m
+		}))
+	}()
+	hookURL := "http://" + ownIP() + ":8099/hook"
+	h, _ = post("/settings/notify", url.Values{"webhook": {hookURL}, "on_warning": {"on"}, "on_success": {"on"}}, tok)
+	must(h, "Aktuelles Passwort falsch", "notify settings need password")
+	h, _ = post("/settings/notify", url.Values{"webhook": {hookURL}, "on_warning": {"on"}, "on_success": {"on"}, "current": {pw}}, tok)
+	must(h, "Benachrichtigungen gespeichert", "notify save")
+	if strings.Contains(h, hookURL) {
+		fail("webhook URL echoed back in HTML")
+	}
+	h, _ = post("/settings/notify/test", url.Values{}, tok)
+	must(h, "Testnachricht gesendet", "notify test")
+	expectEvent(got, "Testnachricht")
+	_, runPath = post("/jobs/"+jobID+"/run", url.Values{}, tok)
+	waitRun(runPath)
+	expectEvent(got, "erfolgreich")
+	step("Benachrichtigung per Webhook: Testnachricht und Lauf-Ergebnis empfangen")
+
+	resp, err := client.Get(base + "/healthz/backups")
+	if err != nil {
+		fail("healthz/backups: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.HasPrefix(string(body), "errors=") || (resp.StatusCode != 200 && resp.StatusCode != 503) {
+		fail("healthz/backups: %d %q", resp.StatusCode, body)
+	}
+	step("Monitoring-Endpoint /healthz/backups antwortet (" + strings.TrimSpace(string(body)) + ")")
+
 	fmt.Println("\nALLE GUI-SCHRITTE ERFOLGREICH")
+}
+
+func ownIP() string {
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && !n.IP.IsLoopback() && n.IP.To4() != nil {
+			return n.IP.String()
+		}
+	}
+	fail("no IP address found")
+	return ""
+}
+
+func expectEvent(ch chan map[string]any, substr string) {
+	deadline := time.After(30 * time.Second)
+	for {
+		select {
+		case m := <-ch:
+			if t, _ := m["text"].(string); strings.Contains(t, substr) {
+				return
+			}
+		case <-deadline:
+			fail("no webhook event containing %q received", substr)
+		}
+	}
 }

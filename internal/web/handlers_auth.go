@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/blobfish/blobfish/internal/app"
 	"github.com/blobfish/blobfish/internal/auth"
 	"github.com/blobfish/blobfish/internal/config"
+	"github.com/blobfish/blobfish/internal/notify"
 	"github.com/blobfish/blobfish/internal/secrets"
 	"github.com/blobfish/blobfish/internal/store"
 )
@@ -186,7 +188,7 @@ func (s *Server) unlockForm(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/")
 		return
 	}
-	s.render(w, r, "unlock", &Page{Title: "Entsperren", Bare: true})
+	s.render(w, r, "unlock", &Page{Title: "Entsperren", Bare: true, Data: map[string]any{"KeyError": s.A.KeyError}})
 }
 
 func (s *Server) unlockSubmit(w http.ResponseWriter, r *http.Request) {
@@ -226,6 +228,10 @@ func (s *Server) unlockSubmit(w http.ResponseWriter, r *http.Request) {
 // ---------- settings ----------
 
 type settingsData struct {
+	Notify       notify.Settings
+	HasWebhook   bool
+	HasSMTPPass  bool
+	KeyConfirmed bool
 	TOTPEnabled bool
 	TOTPSecret  string
 	TOTPURI     string
@@ -240,6 +246,14 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, d *setting
 	d.Audit, _ = s.A.Store.ListAudit(r.Context(), 100)
 	d.MountdOK = s.A.Mounter.Available()
 	d.Cfg = s.A.Cfg
+	if ns, sec, err := s.A.NotifyConfig(r.Context()); err == nil {
+		d.Notify, d.HasWebhook, d.HasSMTPPass = ns, sec.WebhookURL != "", sec.SMTPPassword != ""
+	}
+	if d.Notify.SMTPPort == 0 {
+		d.Notify.SMTPPort, d.Notify.SMTPTLS = 587, "starttls"
+	}
+	v, _ := s.A.Store.GetMeta(r.Context(), app.MetaMasterKeySaved)
+	d.KeyConfirmed = string(v) == "1"
 	s.render(w, r, "settings", &Page{Title: "Einstellungen", Nav: "settings", Data: d, Errors: errs})
 }
 
@@ -329,3 +343,68 @@ func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request) {
 	s.redirect(w, r, "/settings")
 }
 
+
+// settingsNotify stores notification settings. Requires the current password so a hijacked
+// session cannot silently disable alerting.
+func (s *Server) settingsNotify(w http.ResponseWriter, r *http.Request) {
+	if !s.reauth(r) {
+		s.settingsPage(w, r, &settingsData{}, map[string]string{"notify": "Aktuelles Passwort falsch"})
+		return
+	}
+	ns := notify.Settings{
+		SMTPHost:  strings.TrimSpace(r.FormValue("smtp_host")),
+		SMTPPort:  formInt(r, "smtp_port", 587),
+		SMTPUser:  strings.TrimSpace(r.FormValue("smtp_user")),
+		SMTPTLS:   r.FormValue("smtp_tls"),
+		From:      strings.TrimSpace(r.FormValue("from")),
+		OnWarning: formBool(r, "on_warning"),
+		OnSuccess: formBool(r, "on_success"),
+	}
+	for _, t := range strings.FieldsFunc(r.FormValue("to"), func(c rune) bool { return c == ',' || c == ';' || c == '\n' || c == ' ' }) {
+		ns.To = append(ns.To, strings.TrimSpace(t))
+	}
+	_, cur, _ := s.A.NotifyConfig(r.Context())
+	var webhook, smtpPass *string
+	if v := strings.TrimSpace(r.FormValue("webhook")); v != "" {
+		webhook = &v
+	} else if formBool(r, "webhook_clear") {
+		empty := ""
+		webhook = &empty
+	}
+	if v := r.FormValue("smtp_password"); v != "" {
+		smtpPass = &v
+	}
+	check := notify.Secrets{WebhookURL: cur.WebhookURL}
+	if webhook != nil {
+		check.WebhookURL = *webhook
+	}
+	if err := ns.Validate(check); err != nil {
+		s.settingsPage(w, r, &settingsData{}, map[string]string{"notify": err.Error()})
+		return
+	}
+	if err := s.A.SaveNotifyConfig(r.Context(), ns, webhook, smtpPass); err != nil {
+		s.fail(w, r, err, "/settings")
+		return
+	}
+	s.audit(r, "notify_settings_changed", "")
+	s.flash(r, "ok", "Benachrichtigungen gespeichert. Mit „Testnachricht senden“ prüfen.")
+	s.redirect(w, r, "/settings#benachrichtigungen")
+}
+
+func (s *Server) settingsNotifyTest(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	if err := s.A.TestNotify(ctx); err != nil {
+		s.flash(r, "error", "Testnachricht fehlgeschlagen: "+err.Error())
+	} else {
+		s.flash(r, "ok", "Testnachricht gesendet.")
+	}
+	s.redirect(w, r, "/settings#benachrichtigungen")
+}
+
+func (s *Server) settingsMasterKey(w http.ResponseWriter, r *http.Request) {
+	_ = s.A.Store.SetMeta(r.Context(), app.MetaMasterKeySaved, []byte("1"))
+	s.audit(r, "master_key_backup_confirmed", "")
+	s.flash(r, "ok", "Sicherung des Master-Keys bestätigt.")
+	s.redirect(w, r, "/settings")
+}

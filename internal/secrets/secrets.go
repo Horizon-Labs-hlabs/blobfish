@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -65,6 +66,12 @@ func DeriveKey(passphrase string, p KDFParams) []byte {
 func LoadKeyFile(path string) ([]byte, error) {
 	st, err := os.Stat(path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("master key file %s does not exist – create it with: docker compose run --rm blobfish key init: %w", path, err)
+		}
+		if errors.Is(err, os.ErrPermission) {
+			return nil, fmt.Errorf("master key file %s is not accessible inside the container (%w). This happens with bind-mounted host files under SELinux, rootless Docker/userns-remap or Docker Desktop. Recommended: keep the key in the blobfish-key volume (docker compose run --rm -T blobfish key import < master.key)", path, err)
+		}
 		return nil, fmt.Errorf("master key file: %w", err)
 	}
 	if st.Mode().Perm()&0o007 != 0 {
@@ -73,7 +80,7 @@ func LoadKeyFile(path string) ([]byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) {
-			return nil, fmt.Errorf("master key file %s is not readable: it must be owned by root with mode 0400 (chown root:root, chmod 400): %w", path, err)
+			return nil, fmt.Errorf("master key file %s is not readable by root in the container (%w). Use the blobfish-key volume (docker compose run --rm -T blobfish key import < master.key) or, for a host file, make it owned by root with mode 0400; under SELinux, rootless Docker or Docker Desktop host files often stay inaccessible", path, err)
 		}
 		return nil, fmt.Errorf("master key file: %w", err)
 	}
@@ -232,4 +239,31 @@ func wipe(b []byte) {
 	for i := range b {
 		b[i] = 0
 	}
+}
+
+// WriteKeyFile stores a key (hex) at path, root-only (0400), refusing to overwrite.
+func WriteKeyFile(path string, key []byte) error {
+	if len(key) != keyLen {
+		return errors.New("invalid key length")
+	}
+	if _, err := os.Stat(path); err == nil {
+		return fmt.Errorf("%s already exists – refusing to overwrite an existing master key", path)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o400)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(hex.EncodeToString(key) + "\n"); err != nil {
+		f.Close()
+		os.Remove(path)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }

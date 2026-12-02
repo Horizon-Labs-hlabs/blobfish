@@ -260,6 +260,22 @@ func (m *Manager) Open(ctx context.Context, r *store.Repository, password string
 	if err := m.EnsureAvailable(ctx, r); err != nil {
 		return nil, nil, err
 	}
+	// The kopia connection file lives in /data and is not part of the configuration backup.
+	// If it is missing (restored configuration, partially lost /data), reconnect from the
+	// stored location and password.
+	if _, err := os.Stat(m.configFile(r.ID)); errors.Is(err, os.ErrNotExist) {
+		m.Log.Warn("kopia connection config missing – reconnecting repository", "repo", r.Name)
+		st, err := m.storage(ctx, r, false)
+		if err != nil {
+			return nil, nil, fmt.Errorf("storage: %w", err)
+		}
+		cerr := m.connect(ctx, r, st, password)
+		st.Close(ctx)
+		if cerr != nil {
+			return nil, nil, fmt.Errorf("reconnect repository: %w", cerr)
+		}
+		return m.Open(ctx, r, password)
+	}
 	rep, err := repo.Open(ctx, m.configFile(r.ID), password, &repo.Options{
 		OnFatalError: func(err error) { m.Log.Error("kopia fatal error", "repo", r.Name, "err", err) },
 	})

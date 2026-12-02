@@ -6,7 +6,10 @@
 //	                the web application as an unprivileged child process
 //	serve           run the web application (normally started by "start")
 //	mountd          run only the NFS mount helper (root)
-//	genkey          print a new random master key (for the Docker secret)
+//	key init        create the master key in the key volume (prints it once for your password manager)
+//	key import      store an existing master key (read from stdin) in the key volume
+//	key show        print the stored master key (for backing it up)
+//	genkey          print a new random master key (for a Docker secret file)
 //	reset-password  set a new password for a user (run inside the container)
 //	healthcheck     probe the local HTTPS endpoint (Docker HEALTHCHECK)
 //	version         print the version
@@ -57,6 +60,8 @@ func main() {
 		err = runServe()
 	case "mountd":
 		err = runMountd()
+	case "key":
+		err = runKey(os.Args[2:])
 	case "genkey":
 		var k string
 		if k, err = secrets.GenerateKey(); err == nil {
@@ -69,7 +74,7 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Println("blobfish", version)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q (start|serve|mountd|genkey|reset-password|healthcheck|version)\n", cmd)
+		fmt.Fprintf(os.Stderr, "unknown command %q (start|serve|mountd|key|genkey|reset-password|healthcheck|version)\n", cmd)
 		os.Exit(2)
 	}
 	if err != nil {
@@ -141,6 +146,8 @@ func runStart() error {
 			defer r.Close()
 		} else {
 			log.Error("cannot read master key file as root", "err", kerr)
+			// Tell the app why (it must not try to read the root-only file itself).
+			child.Env = append(child.Env, "BLOBFISH_KEY_FD=none", "BLOBFISH_KEY_ERR="+kerr.Error())
 		}
 	}
 	if err := child.Start(); err != nil {
@@ -190,6 +197,12 @@ func runMountd() error {
 }
 
 func loadKeyForServe(cfg *config.Config) ([]byte, error) {
+	if os.Getenv("BLOBFISH_KEY_FD") == "none" {
+		msg := os.Getenv("BLOBFISH_KEY_ERR")
+		os.Unsetenv("BLOBFISH_KEY_FD")
+		os.Unsetenv("BLOBFISH_KEY_ERR")
+		return nil, errors.New(msg)
+	}
 	if fd := os.Getenv("BLOBFISH_KEY_FD"); fd == "3" {
 		os.Unsetenv("BLOBFISH_KEY_FD")
 		f := os.NewFile(3, "keypipe")
@@ -236,6 +249,7 @@ func runServe() error {
 			err = a.UnlockWithKeyFileKey(ctx, key)
 		}
 		if err != nil {
+			a.KeyError = err.Error()
 			log.Error("master key could not be loaded – blobfish stays LOCKED", "err", err)
 		} else {
 			log.Info("master key loaded from key file")
@@ -383,4 +397,55 @@ func runHealthcheck() error {
 		return fmt.Errorf("status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// runKey manages the master key stored in the key volume (BLOBFISH_KEY_FILE).
+func runKey(args []string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if len(args) == 0 {
+		return errors.New("usage: blobfish key init|import|show")
+	}
+	switch args[0] {
+	case "init", "import":
+		var key []byte
+		if args[0] == "init" {
+			hexKey, err := secrets.GenerateKey()
+			if err != nil {
+				return err
+			}
+			key, _ = secrets.ParseKey([]byte(hexKey))
+		} else {
+			if term.IsTerminal(int(os.Stdin.Fd())) {
+				fmt.Fprint(os.Stderr, "Master-Key (64 Hex-Zeichen) eingeben: ")
+			}
+			line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+			if err != nil && line == "" {
+				return fmt.Errorf("read key from stdin: %w", err)
+			}
+			if key, err = secrets.ParseKey([]byte(strings.TrimSpace(line))); err != nil {
+				return err
+			}
+		}
+		if err := secrets.WriteKeyFile(cfg.KeyFile, key); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "Master-Key gespeichert in %s (nur root lesbar).\n", cfg.KeyFile)
+		if args[0] == "init" {
+			fmt.Fprintln(os.Stderr, "\nWICHTIG: Diesen Master-Key jetzt im Passwort-Manager ablegen (getrennt vom Backup):")
+			fmt.Println(hex.EncodeToString(key))
+			fmt.Fprintln(os.Stderr, "\nAnzeigen später mit: docker compose exec blobfish blobfish key show")
+		}
+		return nil
+	case "show":
+		key, err := secrets.LoadKeyFile(cfg.KeyFile)
+		if err != nil {
+			return err
+		}
+		fmt.Println(hex.EncodeToString(key))
+		return nil
+	}
+	return errors.New("usage: blobfish key init|import|show")
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,26 +50,25 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	repos, _ := s.A.Store.ListRepositories(ctx)
 	var rvs []*repoView
-	var warnings []string
+	problems, err := s.A.Health(ctx, time.Now())
+	if err != nil {
+		s.Log.Error("health", "err", err)
+	}
 	for _, rp := range repos {
 		rvs = append(rvs, s.repoView(ctx, rp))
-		if !rp.KitConfirmed {
-			warnings = append(warnings, "Recovery-Kit für Repository „"+rp.Name+"“ wurde noch nicht als sicher aufbewahrt bestätigt.")
-		}
 		if rp.Kind == "nfs" && !s.A.Mounter.Available() {
-			warnings = append(warnings, "NFS-Repository „"+rp.Name+"“: Mount-Helper nicht verfügbar (cap_add: SYS_ADMIN?).")
+			problems = append(problems, app.Problem{Severity: "error", Text: "NFS-Repository „" + rp.Name + "“: Mount-Helper nicht verfügbar (cap_add: SYS_ADMIN?).", Link: "/repositories/" + itoa(rp.ID)})
 		}
 	}
-	for _, row := range rows {
-		if row.Last != nil && row.Last.Status == store.RunFailed && row.J.Enabled {
-			warnings = append(warnings, "Letztes Backup von „"+row.J.Name+"“ ist fehlgeschlagen.")
-		}
+	notifyOK := false
+	if ns, sec, err := s.A.NotifyConfig(ctx); err == nil {
+		notifyOK = ns.Enabled(sec)
 	}
 	conns, _ := s.A.Store.ListConnections(ctx)
 	buckets, _ := s.A.Store.ListBuckets(ctx, 0)
 	runs, _ := s.A.Store.ListRuns(ctx, store.RunFilter{Limit: 12})
 	s.render(w, r, "dashboard", &Page{Title: "Übersicht", Nav: "dashboard", Data: map[string]any{
-		"Jobs": rows, "Repos": rvs, "Runs": runs, "Warnings": warnings, "NConns": len(conns), "NBuckets": len(buckets),
+		"Jobs": rows, "Repos": rvs, "Runs": runs, "Problems": problems, "NotifyOK": notifyOK, "NConns": len(conns), "NBuckets": len(buckets),
 	}})
 }
 
@@ -82,7 +82,9 @@ func (s *Server) jobList(w http.ResponseWriter, r *http.Request) {
 }
 
 type jobForm struct {
-	J       *store.Job
+	ProtectDays   int
+	ShrinkPending bool
+	J             *store.Job
 	Buckets []*store.Bucket
 	Repos   []*store.Repository
 	Runs    []*store.Run
@@ -98,15 +100,16 @@ func (s *Server) jobFormData(r *http.Request, j *store.Job) *jobForm {
 		}
 	}
 	repos, _ := s.A.Store.ListRepositories(ctx)
-	f := &jobForm{J: j, Buckets: src, Repos: repos}
+	f := &jobForm{J: j, Buckets: src, Repos: repos, ProtectDays: s.A.Cfg.ProtectDays}
 	if j.ID > 0 {
 		f.Runs, _ = s.A.Store.ListRuns(ctx, store.RunFilter{JobID: j.ID, Limit: 20})
+		f.ShrinkPending = s.shrinkPending(ctx, j)
 	}
 	return f
 }
 
 func (s *Server) jobNew(w http.ResponseWriter, r *http.Request) {
-	j := &store.Job{Enabled: true, Schedule: "0 1 * * *", KeepLatest: 10, KeepDaily: 14, KeepWeekly: 8, KeepMonthly: 12, KeepAnnual: 3, Compression: "zstd", Parallelism: 8}
+	j := &store.Job{Enabled: true, ShrinkGuard: 50, Schedule: "0 1 * * *", KeepLatest: 10, KeepDaily: 14, KeepWeekly: 8, KeepMonthly: 12, KeepAnnual: 3, Compression: "zstd", Parallelism: 8}
 	s.render(w, r, "job", &Page{Title: "Neuer Backup-Job", Nav: "jobs", Data: s.jobFormData(r, j)})
 }
 
@@ -158,6 +161,7 @@ func (s *Server) jobSave(w http.ResponseWriter, r *http.Request) {
 	j.Compression = r.FormValue("compression")
 	j.Parallelism = formInt(r, "parallelism", 8)
 	j.BackupTags = formBool(r, "backup_tags")
+	j.ShrinkGuard = formInt(r, "shrink_guard", 50)
 
 	errs := map[string]string{}
 	if j.Name == "" || len(j.Name) > 100 {
@@ -195,6 +199,9 @@ func (s *Server) jobSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if !compressions[j.Compression] {
 		errs["compression"] = "Ungültige Kompression"
+	}
+	if j.ShrinkGuard < 0 || j.ShrinkGuard > 99 {
+		errs["shrink_guard"] = "0–99"
 	}
 	if j.Parallelism < 1 || j.Parallelism > 64 {
 		errs["parallelism"] = "1–64"
@@ -307,18 +314,88 @@ func (s *Server) jobRetention(w http.ResponseWriter, r *http.Request) {
 	lock.RLock()
 	defer lock.RUnlock()
 	dry := formBool(r, "dry_run")
-	n, err := engine.ApplyRetention(r.Context(), rep, engine.SourceFor(j.ID, b.Name, j.Prefix),
-		engine.RetentionFrom(j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual), dry)
+	if !dry && !s.reauth(r) {
+		s.fail(w, r, errors.New("Zum Anwenden der Aufbewahrung das aktuelle Passwort angeben"), back)
+		return
+	}
+	n, prot, err := engine.ApplyRetention(r.Context(), rep, engine.SourceFor(j.ID, b.Name, j.Prefix),
+		engine.RetentionFrom(j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual), s.A.Cfg.ProtectDays, dry)
 	if err != nil {
 		s.fail(w, r, err, back)
 		return
 	}
-	if dry {
-		s.flash(r, "warn", fmt.Sprintf("Vorschau: %d Snapshot(s) würden mit den aktuellen Regeln entfernt.", n))
-	} else {
-		s.audit(r, "retention_applied", fmt.Sprintf("%s: %d Snapshot(s) entfernt", j.Name, n))
-		s.flash(r, "ok", fmt.Sprintf("%d Snapshot(s) entfernt. Der Speicher wird bei der nächsten Full-Maintenance freigegeben.", n))
+	protMsg := ""
+	if prot > 0 {
+		protMsg = fmt.Sprintf(" %d weitere(r) bleibt/bleiben wegen der Schutzfrist (%d Tage) erhalten.", prot, s.A.Cfg.ProtectDays)
 	}
+	if dry {
+		s.flash(r, "warn", fmt.Sprintf("Vorschau: %d Snapshot(s) würden mit den aktuellen Regeln entfernt.%s", n, protMsg))
+	} else {
+		s.audit(r, "retention_applied", fmt.Sprintf("%s: %d Snapshot(s) entfernt, %d geschützt", j.Name, n, prot))
+		s.flash(r, "ok", fmt.Sprintf("%d Snapshot(s) entfernt.%s Der Speicher wird bei der nächsten Full-Maintenance freigegeben.", n, protMsg))
+	}
+	s.redirect(w, r, back)
+}
+
+// shrinkPending reports whether the job's source has a snapshot flagged by the shrink guard.
+func (s *Server) shrinkPending(ctx context.Context, j *store.Job) bool {
+	b, err := s.A.Store.GetBucket(ctx, j.BucketID)
+	if err != nil {
+		return false
+	}
+	rp, err := s.A.Store.GetRepository(ctx, j.RepositoryID)
+	if err != nil {
+		return false
+	}
+	rep, release, err := s.A.OpenRepo(ctx, rp)
+	if err != nil {
+		return false
+	}
+	defer release()
+	p, _ := engine.ShrinkPending(ctx, rep, engine.SourceFor(j.ID, b.Name, j.Prefix))
+	return p
+}
+
+// jobAcceptShrink confirms a flagged (much smaller/empty) snapshot as the new normal size.
+func (s *Server) jobAcceptShrink(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	back := "/jobs/" + itoa(id)
+	if !s.reauth(r) {
+		s.fail(w, r, errors.New("Aktuelles Passwort falsch"), back)
+		return
+	}
+	j, err := s.A.Store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := s.A.Store.GetBucket(r.Context(), j.BucketID)
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	rp, err := s.A.Store.GetRepository(r.Context(), j.RepositoryID)
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	rep, release, err := s.A.OpenRepo(r.Context(), rp)
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	defer release()
+	n, err := engine.AcceptShrink(r.Context(), rep, engine.SourceFor(j.ID, b.Name, j.Prefix))
+	if err != nil {
+		s.fail(w, r, err, back)
+		return
+	}
+	s.audit(r, "shrink_accepted", fmt.Sprintf("%s: %d Snapshot(s)", j.Name, n))
+	s.flash(r, "ok", "Neue Größe bestätigt. Die Aufbewahrung greift ab dem nächsten Backup wieder.")
 	s.redirect(w, r, back)
 }
 
@@ -462,7 +539,10 @@ func (s *Server) runRetry(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Items = res.FailedPaths
 	p.DryRun = false
-	p.Conflict = engine.ConflictOverwrite
+	if p.Conflict != engine.ConflictSkip && !s.reauth(r) {
+		s.fail(w, r, errors.New("Der ursprüngliche Restore überschreibt vorhandene Objekte – dafür das aktuelle Passwort angeben"), "/runs/"+itoa(id))
+		return
+	}
 	nr := &store.Run{Kind: store.KindRestore, RepositoryID: run.RepositoryID, Title: "Wiederholung: " + run.Title, Trigger: "manuell"}
 	if err := s.A.Runner.Enqueue(r.Context(), nr, p); err != nil {
 		s.fail(w, r, err, "/runs/"+itoa(id))

@@ -30,9 +30,8 @@ Kurzfassung; die ausführliche Anleitung inklusive NFS-Export und S3-Rechten ste
 
 ```bash
 docker build -t blobfish:latest .
-mkdir -p deploy/secrets && cd deploy
-docker run --rm blobfish:latest genkey > secrets/master.key
-sudo chown root:root secrets/master.key && sudo chmod 400 secrets/master.key
+cd deploy
+docker compose run --rm blobfish key init   # Master-Key erzeugen – ausgegebenen Key im Passwort-Manager ablegen!
 docker compose up -d
 docker compose logs blobfish | grep -E "setup token|cert_sha256"
 ```
@@ -44,7 +43,7 @@ Dann `https://<host>:8443` öffnen. Der Fingerprint des selbstsignierten Zertifi
 3. **Backup-Jobs** → Job anlegen → „Jetzt sichern“.
 4. **Snapshots & Restore** → Snapshot öffnen → Ordner/Objekte wählen → Wiederherstellen.
 
-> ⚠️ Den Master-Key (`secrets/master.key`) und das Recovery-Kit jedes Repositories sicher und **getrennt vom Backup** aufbewahren. Ohne das Repository-Passwort aus dem Kit ist nach dem Verlust von `/data` keine Wiederherstellung möglich.
+> ⚠️ Den Master-Key (Ausgabe von `key init`, jederzeit über `docker compose exec blobfish blobfish key show`) und das Recovery-Kit jedes Repositories sicher und **getrennt vom Backup** aufbewahren. Ohne das Repository-Passwort aus dem Kit ist nach dem Verlust von `/data` keine Wiederherstellung möglich.
 
 ## Architektur
 
@@ -82,7 +81,7 @@ Dann `https://<host>:8443` öffnen. Der Fingerprint des selbstsignierten Zertifi
 Kurzfassung (Details in [SECURITY.md](SECURITY.md)):
 
 - **Backup-Daten**: kopia-Format v3, AES-256-GCM mit eigenem Schlüssel pro Inhalt (HMAC-SHA256), BLAKE3-256, Reed-Solomon-ECC gegen Bit-Rot. Das Repository-Passwort hat 256 Bit und ist zufällig erzeugt.
-- **Gespeicherte Secrets** (S3-Keys, Repo-Passwörter, TOTP): XChaCha20-Poly1305, an Tabelle, Spalte und Zeile gebunden. Der Master-Key kommt aus einem Docker Secret (Root-Datei, wird per Pipe übergeben) **oder** wird per Argon2id aus einer Passphrase abgeleitet (`BLOBFISH_KEY_MODE=passphrase`, Entsperren nach jedem Start).
+- **Gespeicherte Secrets** (S3-Keys, Repo-Passwörter, TOTP): XChaCha20-Poly1305, an Tabelle, Spalte und Zeile gebunden. Der Master-Key liegt in einem root-only Volume (wird per Pipe an die App übergeben) **oder** wird per Argon2id aus einer Passphrase abgeleitet (`BLOBFISH_KEY_MODE=passphrase`, Entsperren nach jedem Start).
 - **Login**: Argon2id, optional TOTP-2FA, serverseitige Sessions mit `__Host-`-Cookies (Secure, HttpOnly, SameSite=Strict), CSRF-Token plus Fetch-Metadata-Prüfung, exponentielles Throttling, Audit-Log. Für kritische Aktionen ist eine erneute Passworteingabe nötig.
 - **Web**: HTTPS (TLS 1.2+, AEAD-Suiten), HSTS, strikte CSP ohne Inline-Script, `X-Frame-Options: DENY`. Downloads werden immer als `application/octet-stream` ausgeliefert.
 - **Least Privilege**: Die App läuft als UID 10001 ohne Capabilities. Nur der Mount-Helper ist root und akzeptiert ausschließlich validierte Mount-Requests; `nosuid,nodev,noexec,hard` sind erzwungen. Das Root-Dateisystem ist schreibgeschützt.
@@ -95,12 +94,23 @@ Kurzfassung (Details in [SECURITY.md](SECURITY.md)):
 - Die **Verifikation** (geplant oder manuell) prüft alle Snapshots auf Vollständigkeit und liest einen einstellbaren Anteil der Daten vollständig.
 - **Notfall ohne blobfish**: Das Repository ist ein Standard-kopia-Repository. Siehe [docs/disaster-recovery.md](docs/disaster-recovery.md).
 
+## Zuverlässigkeit & Schutz vor Datenverlust
+
+| Anforderung | Umsetzung |
+|---|---|
+| Kein unbemerkt unvollständiges Backup | Abgleich „gelistet vs. gespeichert“ nach jedem Lauf; Warnung bzw. Fehler im Dashboard, Benachrichtigung per Webhook/E-Mail, Meldung bei ausgebliebenen Backups, `/healthz/backups` für Monitoring |
+| Beschädigte Snapshots erkennen | geplante Verifikation (alle Snapshots + Stichprobe vollständig gelesen), Fehlerkorrektur (Reed-Solomon), Alarm bei Fehlschlag oder überfälliger Prüfung |
+| Restore nach Jahren | offenes kopia-Format, Recovery-Kit, Konfigurationssicherung im Repository, getesteter Restore mit dem Standard-kopia-CLI |
+| Fehlerhafte S3-Verbindung beschädigt nichts | blobfish schreibt nie in Quellen; `If-Match`, Längen- und MD5-Prüfung; Schrumpf-Schutz gegen leere oder abgeschnittene Listen |
+| Schlüssel gehen nicht verloren | Recovery-Kit-Pflicht, Master-Key-Bestätigung, automatische Konfigurationssicherung in jedes Repository |
+| Kein gleichzeitiges Löschen von Produktion und Backups | Quell-Zugangsdaten nur lesend, keine Löschfunktion in der GUI, Schutzfrist für junge Snapshots, Passwortpflicht für destruktive Aktionen; gegen Host-Kompromittierung: unveränderliche NAS-Snapshots (siehe [SECURITY.md](SECURITY.md)) |
+
 ## Konfiguration (Umgebungsvariablen)
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `BLOBFISH_KEY_MODE` | `file` | `file` (Docker Secret) oder `passphrase` |
-| `BLOBFISH_KEY_FILE` | `/run/secrets/blobfish_master_key` | Pfad des Master-Keys |
+| `BLOBFISH_KEY_FILE` | `/keys/master.key` (Volume), sonst `/run/secrets/blobfish_master_key` | Pfad des Master-Keys |
 | `BLOBFISH_LISTEN` | `:8443` | Listen-Adresse |
 | `BLOBFISH_TLS_CERT` / `_KEY` | – | eigenes Zertifikat (sonst selbstsigniert) |
 | `BLOBFISH_TLS_SANS` | – | zusätzliche Namen/IPs für das selbstsignierte Zertifikat |
@@ -109,6 +119,8 @@ Kurzfassung (Details in [SECURITY.md](SECURITY.md)):
 | `BLOBFISH_MAX_CONCURRENT_RUNS` | `2` | parallele Läufe |
 | `BLOBFISH_CACHE_MB` | `2048` | kopia-Cache pro Repository |
 | `BLOBFISH_SESSION_IDLE` / `_MAX` | `30m` / `12h` | Session-Timeouts |
+| `BLOBFISH_PROTECT_DAYS` | `14` | Snapshots jünger als N Tage werden nie gelöscht (nur auf dem Host änderbar) |
+| `BLOBFISH_PUBLIC_URL` | – | Basis-URL für Links in Benachrichtigungen |
 | `TZ` | UTC | Zeitzone für Zeitpläne |
 
 **NFS-Voraussetzungen:** NFSv4.x-Export, beschreibbar für UID/GID 10001 (z. B. `rw,all_squash,anonuid=10001,anongid=10001`). Der Container braucht `cap_add: SYS_ADMIN` und auf Hosts mit AppArmor `apparmor:unconfined`, siehe `deploy/docker-compose.yml`. Die Backup-Daten sind schon vor dem Versand Ende-zu-Ende verschlüsselt; Kerberos (`sec=krb5*`) wird nicht unterstützt.
@@ -124,6 +136,7 @@ scripts/go.sh test ./...          # Unit-Tests (inkl. Fuzz-Seeds)
 test/e2e/run.sh                   # S3-Integrationstests gegen SeaweedFS
 COMPAT=1 test/e2e/run.sh          # dito im Kompatibilitätsmodus
 docker build -t blobfish:dev . && test/e2e/gui.sh   # kompletter GUI-Durchlauf inkl. NFS
+test/e2e/dr.sh                    # danach: Disaster Recovery aus dem Repository
 ```
 
 Nach `gui.sh` läuft eine befüllte Testinstanz. Zum Ansehen im Browser ohne vertrauenswürdiges Zertifikat lässt sie sich auf `http://localhost:8080` umschalten (Zugangsdaten in `test/e2e/data/gui-test-credentials.txt`):

@@ -42,6 +42,10 @@ type App struct {
 	Runner  *Runner
 
 	SetupToken string
+	// KeyError explains why the master key could not be loaded (shown on the unlock page).
+	KeyError string
+
+	wd watchdog
 
 	unlockMu sync.Mutex
 }

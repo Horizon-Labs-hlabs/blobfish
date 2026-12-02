@@ -195,7 +195,7 @@ func (r *Runner) execute(ctx context.Context, id int64, ar *ActiveRun) {
 			res, err = r.runBackup(ctx, run, ar, logf)
 			if res != nil {
 				stats, snapID = res, res.SnapshotID
-				warn = res.Errors > 0 || res.IgnoredErrors > 0
+				warn = res.Errors > 0 || res.IgnoredErrors > 0 || res.Missing > 0 || res.ShrinkGuard
 			}
 		case store.KindRestore:
 			var res *engine.RestoreResult
@@ -237,6 +237,7 @@ func (r *Runner) execute(ctx context.Context, id int64, ar *ActiveRun) {
 	}
 	_ = st.FinishRun(bg, id, status, string(sb), errMsg, snapID)
 	logf("info", "beendet: "+status)
+	r.a.notifyRun(run, status, errMsg)
 }
 
 func (r *Runner) repoFor(ctx context.Context, run *store.Run) (*store.Repository, error) {
@@ -273,11 +274,19 @@ func (r *Runner) runBackup(ctx context.Context, run *store.Run, ar *ActiveRun, l
 		JobID: job.ID, JobName: job.Name, Client: cl, Compat: conn.CompatMode, Endpoint: conn.Endpoint, Bucket: b.Name,
 		Prefix: job.Prefix, Includes: engine.ParsePatterns(job.Includes), Excludes: engine.ParsePatterns(job.Excludes),
 		BackupTags: job.BackupTags, Parallelism: job.Parallelism, Compression: job.Compression,
-		Retention: engine.RetentionFrom(job.KeepLatest, job.KeepHourly, job.KeepDaily, job.KeepWeekly, job.KeepMonthly, job.KeepAnnual),
+		Retention:      engine.RetentionFrom(job.KeepLatest, job.KeepHourly, job.KeepDaily, job.KeepWeekly, job.KeepMonthly, job.KeepAnnual),
+		ShrinkGuardPct: job.ShrinkGuard,
+		ProtectDays:    r.a.Cfg.ProtectDays,
 	}, ar.Backup, logf)
 	lock.RUnlock()
 	if err != nil {
 		return res, err
+	}
+	// Keep a copy of blobfish's own configuration in the repository (disaster recovery).
+	if _, cerr := r.a.BackupConfig(ctx, rep); cerr != nil {
+		logf("warn", "Konfigurationssicherung ins Repository fehlgeschlagen: "+cerr.Error())
+	} else {
+		logf("info", "Konfiguration von blobfish im Repository gesichert")
 	}
 	// Opportunistic automatic maintenance (kopia decides whether quick/full is due).
 	if lock.TryLock() {

@@ -31,6 +31,7 @@
   {{if .TotalBytes}}<div class="kv"><span>Freier Speicher</span><strong>{{bytes .FreeBytes}} von {{bytes .TotalBytes}}</strong></div>{{end}}
   <div class="kv"><span>Format</span><span class="small">v{{.FormatVersion}} · {{.FormatHash}} · {{.FormatEncrypt}} · {{.FormatSplitter}}{{if .FormatECC}} · ECC {{.FormatECC}}{{end}}</span></div>
   {{if .MaintenanceInfo}}<div class="kv"><span>Maintenance</span><span class="small">{{.MaintenanceInfo}}</span></div>{{end}}
+  <div class="kv"><span>Letzte Konfigurationssicherung</span><span class="small">{{time .LastConfigBackup}}</span></div>
   <div class="kv"><span>Stand</span><span class="small">{{time .ComputedAt}}</span></div>
   {{else}}<p class="muted">Keine Statistik vorhanden.</p>{{end}}
   <div class="actions">

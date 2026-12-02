@@ -1,6 +1,27 @@
 # Disaster Recovery
 
-## Szenario A: Container oder `/data` verloren, Repository intakt
+## Szenario A: Container oder `/data` verloren, Repository intakt – Konfiguration zurückholen (empfohlen)
+
+blobfish speichert nach jedem erfolgreichen Backup eine Kopie seiner Konfiguration in jedem Repository: Verbindungen, Buckets, Jobs, Benutzer und versiegelte Zugangsdaten. Mit Recovery-Kit **und** Master-Key ist die alte Instanz in wenigen Minuten wieder da:
+
+```bash
+# 1. Konfiguration mit dem kopia-CLI aus dem Repository holen (Passwort aus dem Recovery-Kit)
+docker volume create deploy_blobfish-data   # Name, den deploy/docker-compose.yml verwendet
+docker run --rm -it --entrypoint sh -v /mnt/nas/blobfish-repo:/repo:ro -v deploy_blobfish-data:/out kopia/kopia:0.23.1 -c '
+  export KOPIA_CONFIG_PATH=/tmp/k/c KOPIA_CACHE_DIRECTORY=/tmp/k/cache KOPIA_CHECK_FOR_UPDATES=false
+  kopia repository connect filesystem --path=/repo --readonly
+  kopia snapshot list blobfish-config@blobfish:/blobfish/config
+  kopia restore <neueste-snapshot-id> /tmp/cfg
+  cp /tmp/cfg/blobfish.db /out/blobfish.db && chown -R 10001:10001 /out && chmod 600 /out/blobfish.db'
+# 2. Master-Key ins Key-Volume übernehmen und starten
+cd deploy
+docker compose run --rm -T blobfish key import < master.key
+docker compose up -d
+```
+
+Danach sind Login, Verbindungen und Jobs wieder da, und die S3-Zugangsdaten funktionieren (Compose meldet nur, dass das Volume schon existiert). Verpasste Backups holt blobfish direkt nach. Das Repository wird beim ersten Zugriff automatisch neu verbunden. Bei NFS-Repositories ersetzt `/mnt/nas/blobfish-repo` den tatsächlichen Pfad zum Repository-Verzeichnis auf dem NAS. Genau dieser Ablauf wird in `test/e2e/dr.sh` automatisch getestet.
+
+## Szenario A2: ohne Konfigurationssicherung (Master-Key fehlt o. Ä.)
 
 1. blobfish neu installieren (README → Schnellstart) und das Setup durchführen.
 2. **Repositories → Repository einbinden → „Bestehendes Repository verbinden“**.

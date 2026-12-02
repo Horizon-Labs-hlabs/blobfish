@@ -128,6 +128,7 @@ type RepoStats struct {
 	FormatSplitter  string    `json:"splitter"`
 	FormatVersion   int       `json:"formatVersion"`
 	MaintenanceInfo string    `json:"maintenance,omitempty"`
+	LastConfigBackup time.Time `json:"lastConfigBackup"`
 }
 
 // UsedBytes returns the used space of the repository filesystem.
@@ -169,12 +170,20 @@ func Stats(ctx context.Context, rep repo.Repository, path string) (*RepoStats, e
 	if err != nil {
 		return nil, err
 	}
-	st.Sources = len(srcs)
 	for _, s := range srcs {
 		mans, err := snapshot.ListSnapshots(ctx, rep, s)
 		if err != nil {
 			return nil, err
 		}
+		if s == ConfigSource {
+			for _, m := range mans {
+				if t := m.StartTime.ToTime(); t.After(st.LastConfigBackup) {
+					st.LastConfigBackup = t
+				}
+			}
+			continue
+		}
+		st.Sources++
 		var latest *snapshot.Manifest
 		for _, m := range mans {
 			st.Snapshots++
