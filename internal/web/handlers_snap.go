@@ -16,9 +16,9 @@ import (
 
 	"github.com/kopia/kopia/snapshot"
 
-	"github.com/blobfish/blobfish/internal/engine"
-	"github.com/blobfish/blobfish/internal/s3fs"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3fs"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 var snapIDRe = regexp.MustCompile(`^[0-9a-f]{8,128}$`)

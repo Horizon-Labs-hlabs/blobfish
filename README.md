@@ -1,161 +1,291 @@
 <p align="center">
-  <img src="docs/assets/blobfish-logo.png" alt="blobfish – Backup for S3" width="560">
+  <img src="docs/assets/blobfish-logo.png" alt="blobfish – Backup for S3" width="520">
 </p>
 
-<p align="center"><strong>Verschlüsselte, deduplizierte Backups für S3 – mit Restore auf Ordner-Ebene.</strong><br>
-Ein Produkt von <a href="https://hlabs.biz">Horizon Labs</a></p>
+<h3 align="center">Encrypted, deduplicated backups for S3 buckets — with folder-level restore.</h3>
 
-# blobfish
+<p align="center">
+  Self-hosted · one Docker container · web UI · NFS or local repository · built on <a href="https://kopia.io">kopia</a>
+</p>
 
-**blobfish** sichert Daten aus S3-Buckets verschlüsselt, dedupliziert und komprimiert in ein Backup-Repository (NFS oder lokales Volume) und stellt sie zuverlässig wieder her, auch ordnerweise und in beliebige andere Buckets. Bedient wird es über eine schlanke Web-GUI mit Login. blobfish läuft als einzelner Docker-Container (≈ 60 MB).
+<p align="center">
+  <a href="https://github.com/Horizon-Labs-hlabs/blobfish/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Horizon-Labs-hlabs/blobfish/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Horizon-Labs-hlabs/blobfish/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Horizon-Labs-hlabs/blobfish?sort=semver"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="https://github.com/Horizon-Labs-hlabs/blobfish/pkgs/container/blobfish"><img alt="Container image on GHCR" src="https://img.shields.io/badge/image-ghcr.io-2496ED?logo=docker&logoColor=white"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-555">
+  <img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/Horizon-Labs-hlabs/blobfish">
+</p>
 
-- **S3-Verbindungen einmal anlegen** und Buckets je Bucket als *Backup-Quelle* und/oder *Restore-Ziel* freigeben. Unterstützt werden AWS S3 und S3-kompatible Speicher; automatisiert getestet wird gegen SeaweedFS, für andere Anbieter gibt es Path-Style und einen Kompatibilitätsmodus.
-- **Backup-Jobs** mit Prefix, Include/Exclude-Mustern, Cron-Zeitplan, GFS-Aufbewahrung und manuellem Start.
-- **Snapshots durchsuchen**, einzelne Objekte herunterladen oder als `.tar.gz` exportieren.
-- **Restore auf Ordner-Ebene** in jeden freigegebenen Bucket und Prefix, mit Probelauf, Konfliktmodus und SHA-256-Prüfung nach dem Upload.
-- **NFS-Repository per GUI einbinden** (NFSv4.x). Verifikation und Maintenance laufen nach Zeitplan, ein Speicher-Dashboard zeigt den Platzverbrauch.
+<p align="center">
+  <a href="https://hlabs.biz/blobfish.html"><b>Website</b></a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="docs/deployment.md"><b>Deployment guide</b></a> ·
+  <a href="https://github.com/Horizon-Labs-hlabs/blobfish/releases"><b>Releases</b></a> ·
+  <a href="README.de.md"><b>🇩🇪 Deutsch</b></a>
+</p>
 
-## Dokumentation
+![blobfish dashboard](docs/assets/screenshots/dashboard.png)
 
-| Dokument | Inhalt |
+## What is blobfish?
+
+**blobfish** backs up S3 buckets — from AWS S3 or any S3-compatible object storage — into an
+**encrypted, deduplicated repository on NFS or a local volume**, and restores them reliably:
+whole buckets, single folders (prefixes) or individual objects, into the original or any other bucket.
+
+S3 versioning and replication protect against a lot, but not against everything: a wrong lifecycle
+rule, leaked credentials or an account-level incident hit those copies, too. blobfish keeps an
+**independent, versioned copy outside your object storage**, with a web UI that turns a restore into
+a few clicks.
+
+> ℹ️ The web interface is currently in **German**; an English UI is planned. Configuration,
+> logs and the CLI are language-neutral.
+
+## Highlights
+
+- 🧠 **Deduplication across everything** – identical data is stored once across objects, buckets, jobs and snapshots (content-defined chunking).
+- ⚡ **Incremental without downloading** – unchanged objects (size, timestamp, ETag) are carried over from the previous snapshot, saving time and egress costs.
+- 📂 **Folder-level restore** – browse snapshots and restore a prefix or single objects into any enabled bucket, with dry run, conflict modes and SHA-256 verification — or download them as `.tar.gz`.
+- 🔐 **Encrypted before it leaves the host** – AES-256-GCM with per-content keys, Reed-Solomon error correction against bit rot.
+- 🛡️ **Guards against data loss** – completeness check, *shrink guard* against empty or truncated sources, a deletion-protection period for recent snapshots, scheduled verification.
+- 🔔 **Alerting** – webhook (Slack, Mattermost, Discord, …) and e-mail on failures, warnings and missed backups; `/healthz/backups` for uptime monitors.
+- 🗓️ **Jobs & retention** – prefixes, include/exclude patterns, cron schedules, GFS retention (latest/hourly/daily/weekly/monthly/yearly).
+- 🔓 **No lock-in** – the repository is a standard kopia repository: you can restore with the plain `kopia` CLI, even without blobfish.
+- 📦 **Simple to run** – one container for amd64 and arm64, signed images with SBOM, NFSv4 mounting straight from the UI.
+
+## Screenshots
+
+| Snapshot browser | Folder-level restore |
 |---|---|
-| [docs/deployment.md](docs/deployment.md) | Voraussetzungen, NFS-Export, minimale S3-Rechte, Installation, TLS/Reverse Proxy, Härtung |
-| [docs/operations.md](docs/operations.md) | Zeitpläne, Speicherfreigabe, blobfish selbst sichern, Updates, Monitoring, Fehlersuche, Umzug |
-| [docs/disaster-recovery.md](docs/disaster-recovery.md) | Wiederherstellung nach Verlust von Container, `/data` oder Master-Key; Restore ohne blobfish |
-| [SECURITY.md](SECURITY.md) | Sicherheitsmodell, Kryptografie, Abhängigkeiten |
+| ![Snapshot browser](docs/assets/screenshots/snapshot-browser.png) | ![Restore dialog](docs/assets/screenshots/restore.png) |
+| **Dark mode** | **Backup job with retention** |
+| ![Dashboard in dark mode](docs/assets/screenshots/dashboard-dark.png) | ![Backup job](docs/assets/screenshots/job.png) |
 
-## Schnellstart
+## Quick start
 
-Kurzfassung; die ausführliche Anleitung inklusive NFS-Export und S3-Rechten steht in [docs/deployment.md](docs/deployment.md).
+Requirements: Linux with Docker Engine ≥ 24 and Docker Compose v2. For NFS repositories the
+Docker host kernel needs the NFS client (`sudo modprobe -a nfs nfsv4`).
 
 ```bash
-# Deploy-Bundle des aktuellen Releases (GitHub → Releases) entpacken, dann:
+mkdir -p /opt/blobfish && cd /opt/blobfish
+curl -fsSLO https://github.com/Horizon-Labs-hlabs/blobfish/releases/latest/download/docker-compose.yml
 docker compose pull
-docker compose run --rm blobfish key init   # Master-Key erzeugen – ausgegebenen Key im Passwort-Manager ablegen!
+docker compose run --rm blobfish key init   # creates the master key – put the printed key into your password manager!
 docker compose up -d
 docker compose logs blobfish | grep -E "setup token|cert_sha256"
 ```
 
-Dann `https://<host>:8443` öffnen. Der Fingerprint des selbstsignierten Zertifikats steht im Log (`cert_sha256`); ein eigenes Zertifikat lässt sich per `BLOBFISH_TLS_CERT`/`BLOBFISH_TLS_KEY` einbinden. In der GUI Setup-Token und Admin-Konto eingeben, danach:
+Open `https://<host>:8443`, compare the certificate fingerprint with `cert_sha256`, enter the setup
+token and create the admin account. Then:
 
-1. **S3-Verbindungen** → Verbindung anlegen → testen → Buckets registrieren (Quelle/Ziel).
-2. **Repositories** → NFS-Freigabe (oder lokales Volume) einbinden → **Recovery-Kit herunterladen und offline aufbewahren**.
-3. **Backup-Jobs** → Job anlegen → „Jetzt sichern“.
-4. **Snapshots & Restore** → Snapshot öffnen → Ordner/Objekte wählen → Wiederherstellen.
+1. **S3 connections** → add a connection → test → register buckets as *backup source* and/or *restore target*.
+2. **Repositories** → mount an NFS share (or use a local directory) → **download the recovery kit** and keep it offline.
+3. **Backup jobs** → create a job → *back up now*.
+4. **Snapshots & restore** → open a snapshot → select folders/objects → restore.
 
-> ⚠️ Den Master-Key (Ausgabe von `key init`, jederzeit über `docker compose exec blobfish blobfish key show`) und das Recovery-Kit jedes Repositories sicher und **getrennt vom Backup** aufbewahren. Ohne das Repository-Passwort aus dem Kit ist nach dem Verlust von `/data` keine Wiederherstellung möglich.
+> ⚠️ Keep the master key (`docker compose exec blobfish blobfish key show`) and every repository's
+> recovery kit safe and **separate from the backups**. Without the repository password from the kit,
+> a restore after losing `/data` is impossible.
 
-## Architektur
+Full guide (NFS export, least-privilege S3 policies, TLS / reverse proxy, hardening):
+[docs/deployment.md](docs/deployment.md).
+
+## How it works
 
 ```
-            ┌──────────────── Container ───────────────────────────────────────┐
- Browser ──▶│ blobfish serve (UID 10001, ohne Capabilities)                    │
-  HTTPS     │  ├─ Web-GUI (Go html/template, eigenes JS, strikte CSP)          │
-            │  ├─ Job-Runner + Scheduler (Cron, Catch-up, Locks pro Repo)      │
-            │  ├─ Secret-Store (SQLite, XChaCha20-Poly1305, Argon2id)          │
-            │  ├─ Engine: S3 ⇄ kopia (Dedup, AES-256-GCM, zstd, ECC)          │──▶ S3 (Quelle/Ziel)
-            │  └─ Unix-Socket ─▶ blobfish mountd (root, nur mount/umount NFS)  │──▶ NFSv4 Repository
-            └──────────────────────────────────────────────────────────────────┘
+            ┌──────────────── container ──────────────────────────────────────┐
+ browser ──▶│ blobfish serve (UID 10001, no capabilities)                     │
+  HTTPS     │  ├─ web UI (Go templates, own JS, strict CSP)                   │
+            │  ├─ job runner + scheduler (cron, catch-up, per-repo locks)     │
+            │  ├─ secret store (SQLite, XChaCha20-Poly1305, Argon2id)         │
+            │  ├─ engine: S3 ⇄ kopia (dedup, AES-256-GCM, zstd, ECC)         │──▶ S3 (source / target)
+            │  └─ unix socket ─▶ mount helper (root, NFS mount/umount only)   │──▶ NFSv4 repository
+            └─────────────────────────────────────────────────────────────────┘
 ```
 
-| Paket | Aufgabe |
+- An S3 bucket/prefix is presented to kopia as a file tree (lossless key encoding, per-folder
+  metadata sidecar with Content-Type, user metadata and tags). kopia splits objects with
+  **content-defined chunking** (BUZHASH), deduplicates chunks via keyed hashes — so dedup works
+  despite encryption — compresses them with **zstd** and stores them in ~20 MB pack files, which is
+  NFS friendly.
+- Unchanged objects are recognised by size, timestamp and ETag and are **not downloaded again**.
+- Retention follows a GFS scheme per job; space is reclaimed by kopia's full maintenance with its
+  safety margins — only data no snapshot references any more is deleted.
+- Restores read through kopia (authenticated decryption) and upload with **per-part SHA-256
+  checksums** verified by the S3 server; optionally every object is read back and compared.
+- After every backup blobfish stores a copy of its own configuration in the repository, so a new
+  instance can be rebuilt from *repository + recovery kit + master key*.
+
+| Package | Responsibility |
 |---|---|
-| `internal/s3fs` | stellt Bucket/Prefix als Dateibaum für kopia bereit; verlustfreie Namenskodierung, Metadaten-Sidecar |
-| `internal/engine` | Backup, Restore (S3 / tar.gz), Browse, Verifikation, Maintenance, Statistik |
-| `internal/repo` | Kapselung der kopia-Library (Repository anlegen/verbinden/öffnen, Policies) |
-| `internal/s3x` | S3-Client (aws-sdk-go-v2), Multipart-Upload mit SHA-256- bzw. MD5-Prüfsummen |
-| `internal/mount` | privilegierter NFS-Mount-Helper mit Allow-List und Client |
-| `internal/secrets`, `internal/auth` | Envelope-Verschlüsselung, Argon2id, TOTP, Sessions, Throttling |
-| `internal/app`, `internal/web` | Runner/Scheduler und Web-Oberfläche |
+| `internal/s3fs` | presents a bucket/prefix as a file tree for kopia; lossless name encoding, metadata sidecar |
+| `internal/engine` | backup, restore (S3 / tar.gz), browse, verification, maintenance, statistics |
+| `internal/repo` | wrapper around the kopia library (create/connect/open repositories, policies) |
+| `internal/s3x` | S3 client (aws-sdk-go-v2), multipart upload with SHA-256 or MD5 checksums |
+| `internal/mount` | privileged NFS mount helper with allow-list, and its client |
+| `internal/secrets`, `internal/auth` | envelope encryption, Argon2id, TOTP, sessions, throttling |
+| `internal/app`, `internal/web` | runner/scheduler and web interface |
 
-## Speicherstrategie (Deduplizierung)
+## Data safety
 
-- **Content-Defined Chunking** (kopia `DYNAMIC-4M-BUZHASH`): Gleiche Daten werden nur einmal gespeichert, egal ob sie in mehreren Objekten, Buckets, Jobs oder Snapshots vorkommen. Mehrere Jobs können sich ein Repository teilen und profitieren dann gegenseitig. Die Chunk-IDs sind mit einem HMAC geschlüsselt, Deduplizierung funktioniert also auch mit Verschlüsselung.
-- **Inkrementell ohne Download**: Unveränderte Objekte (gleiche Größe, gleicher Zeitstempel, **gleiche ETag**) werden aus dem vorigen Snapshot übernommen, ohne sie aus S3 zu lesen. Das spart Zeit und Egress-Kosten. Die ETag ist Teil des Vergleichs, deshalb wird auch ein Überschreiben innerhalb derselben Sekunde erkannt.
-- **zstd-Kompression**, ohne bereits komprimierte Formate (jpg, mp4, zip …). Die Daten liegen in ~20 MB großen Pack-Dateien, was NFS-freundlich ist.
-- **Aufbewahrung nach GFS** (letzte/stündlich/täglich/wöchentlich/monatlich/jährlich) je Job. Die Speicherfreigabe übernimmt die Full-Maintenance mit kopias Sicherheitsabständen: Gelöscht werden nur Daten, die kein Snapshot mehr referenziert.
-- Das Dashboard zeigt den belegten Platz, die logische Datenmenge und den Ersparnisfaktor.
-
-## Sicherheit
-
-Kurzfassung (Details in [SECURITY.md](SECURITY.md)):
-
-- **Backup-Daten**: kopia-Format v3, AES-256-GCM mit eigenem Schlüssel pro Inhalt (HMAC-SHA256), BLAKE3-256, Reed-Solomon-ECC gegen Bit-Rot. Das Repository-Passwort hat 256 Bit und ist zufällig erzeugt.
-- **Gespeicherte Secrets** (S3-Keys, Repo-Passwörter, TOTP): XChaCha20-Poly1305, an Tabelle, Spalte und Zeile gebunden. Der Master-Key liegt in einem root-only Volume (wird per Pipe an die App übergeben) **oder** wird per Argon2id aus einer Passphrase abgeleitet (`BLOBFISH_KEY_MODE=passphrase`, Entsperren nach jedem Start).
-- **Login**: Argon2id, optional TOTP-2FA, serverseitige Sessions mit `__Host-`-Cookies (Secure, HttpOnly, SameSite=Strict), CSRF-Token plus Fetch-Metadata-Prüfung, exponentielles Throttling, Audit-Log. Für kritische Aktionen ist eine erneute Passworteingabe nötig.
-- **Web**: HTTPS (TLS 1.2+, AEAD-Suiten), HSTS, strikte CSP ohne Inline-Script, `X-Frame-Options: DENY`. Downloads werden immer als `application/octet-stream` ausgeliefert.
-- **Least Privilege**: Die App läuft als UID 10001 ohne Capabilities. Nur der Mount-Helper ist root und akzeptiert ausschließlich validierte Mount-Requests; `nosuid,nodev,noexec,hard` sind erzwungen. Das Root-Dateisystem ist schreibgeschützt.
-- **Lieferkette**: wenige Abhängigkeiten, gepinnte Images, `govulncheck` und Trivy in der CI. Aktueller Stand: **0 bekannte Schwachstellen**.
-
-## Restore-Sicherheit
-
-- Jeder Restore liest die Daten über kopia, also authentifiziert entschlüsselt. Hochgeladen wird mit **SHA-256-Prüfsumme pro Teil**, die S3 serverseitig prüft (im Kompatibilitätsmodus Content-MD5). Optional liest blobfish das Objekt danach zurück und vergleicht es.
-- Ein **Probelauf** zeigt Umfang und Konflikte. Fehlgeschlagene Objekte lassen sich gezielt wiederholen.
-- Die **Verifikation** (geplant oder manuell) prüft alle Snapshots auf Vollständigkeit und liest einen einstellbaren Anteil der Daten vollständig.
-- **Notfall ohne blobfish**: Das Repository ist ein Standard-kopia-Repository. Siehe [docs/disaster-recovery.md](docs/disaster-recovery.md).
-
-## Zuverlässigkeit & Schutz vor Datenverlust
-
-| Anforderung | Umsetzung |
+| Requirement | How blobfish handles it |
 |---|---|
-| Kein unbemerkt unvollständiges Backup | Abgleich „gelistet vs. gespeichert“ nach jedem Lauf; Warnung bzw. Fehler im Dashboard, Benachrichtigung per Webhook/E-Mail, Meldung bei ausgebliebenen Backups, `/healthz/backups` für Monitoring |
-| Beschädigte Snapshots erkennen | geplante Verifikation (alle Snapshots + Stichprobe vollständig gelesen), Fehlerkorrektur (Reed-Solomon), Alarm bei Fehlschlag oder überfälliger Prüfung |
-| Restore nach Jahren | offenes kopia-Format, Recovery-Kit, Konfigurationssicherung im Repository, getesteter Restore mit dem Standard-kopia-CLI |
-| Fehlerhafte S3-Verbindung beschädigt nichts | blobfish schreibt nie in Quellen; `If-Match`, Längen- und MD5-Prüfung; Schrumpf-Schutz gegen leere oder abgeschnittene Listen |
-| Schlüssel gehen nicht verloren | Recovery-Kit-Pflicht, Master-Key-Bestätigung, automatische Konfigurationssicherung in jedes Repository |
-| Kein gleichzeitiges Löschen von Produktion und Backups | Quell-Zugangsdaten nur lesend, keine Löschfunktion in der GUI, Schutzfrist für junge Snapshots, Passwortpflicht für destruktive Aktionen; gegen Host-Kompromittierung: unveränderliche NAS-Snapshots (siehe [SECURITY.md](SECURITY.md)) |
+| No silently incomplete backups | listed vs. stored objects are compared after every run; warnings, alerts, missed-backup watchdog, `/healthz/backups` |
+| Detect corrupted snapshots | scheduled verification (all snapshots + a configurable share read in full), Reed-Solomon ECC, alert on failure or overdue checks |
+| Restorable after years | open kopia format, recovery kit, configuration backup in the repository, tested restore with the plain `kopia` CLI |
+| Faulty S3 connections must not cause damage | never writes to sources; `If-Match`, length and MD5 checks; shrink guard against empty or truncated listings |
+| Keys must not get lost | mandatory recovery kit, master-key backup confirmation, automatic configuration backup |
+| No one-shot wipe of production *and* backups | read-only source credentials, no delete function in the UI, protection period for recent snapshots, password re-auth for destructive actions; against host compromise: immutable NAS snapshots ([threat model](SECURITY.md)) |
 
-## Konfiguration (Umgebungsvariablen)
+Every release is gated by unit tests, S3 integration tests, a full web-UI journey (incl. NFS) and an
+automated **disaster-recovery test** that rebuilds an instance from the repository alone.
 
-| Variable | Standard | Bedeutung |
+## Security
+
+- **Backup data:** kopia format v3, AES-256-GCM with per-content keys (HMAC-SHA256), BLAKE3-256, Reed-Solomon ECC; 256-bit random repository password.
+- **Stored secrets** (S3 keys, repository passwords, TOTP, notification credentials): XChaCha20-Poly1305 bound to table/column/row. The master key lives in a root-only volume and is handed to the app via a pipe — or is derived from a passphrase with Argon2id (`BLOBFISH_KEY_MODE=passphrase`, unlock after every start).
+- **Login & web:** Argon2id passwords, optional TOTP 2FA, server-side sessions with `__Host-` cookies (Secure, HttpOnly, SameSite=Strict), CSRF tokens + Fetch-Metadata checks, exponential login throttling, audit log, password re-auth for critical actions; HTTPS (TLS 1.2+, AEAD suites), HSTS, strict CSP without inline scripts.
+- **Least privilege:** the app runs as UID 10001 without capabilities; a tiny root helper accepts only validated NFS mount requests (`nosuid,nodev,noexec,hard` enforced); read-only root filesystem.
+- **Supply chain:** few dependencies, digest-pinned base images, govulncheck + Trivy in CI, cosign-signed multi-arch images with SBOM and build-provenance attestation.
+
+Details: [SECURITY.md](SECURITY.md). Please report vulnerabilities privately via
+[GitHub Security Advisories](https://github.com/Horizon-Labs-hlabs/blobfish/security/advisories/new).
+
+## Compatibility
+
+- **Object storage:** AWS S3 and S3-compatible services such as Hetzner Object Storage, Ceph RGW, Garage, SeaweedFS, Wasabi or MinIO-compatible servers. CI runs against SeaweedFS; *path-style* addressing and a *compatibility mode* (Content-MD5 instead of SHA-256 checksum headers) can be enabled per connection.
+- **Repository storage:** NFSv4.0/4.1/4.2 (mounted by blobfish itself) or any local directory / Docker volume — e.g. an NFS or SMB share already mounted on the host.
+- **Hosts:** Linux on amd64 or arm64 with Docker; notes for NAS and Proxmox LXC setups are in the [deployment guide](docs/deployment.md).
+
+## How does it compare?
+
+| | S3 versioning / replication | `rclone sync` | restic / kopia CLI | **blobfish** |
+|---|---|---|---|---|
+| Copy outside the storage account | replication only | ✅ | ✅ | ✅ |
+| Point-in-time snapshots & retention | versioning | ❌ | ✅ | ✅ GFS |
+| Deduplication + compression | ❌ | ❌ | ✅ | ✅ |
+| Reads S3 *as the source* directly | – | ✅ | via mounts/scripts | ✅ incremental by ETag |
+| Folder-level restore into another bucket | manual | manual | manual | ✅ web UI, dry run, verification |
+| Web UI, schedules, alerting | console | ❌ | ❌ / KopiaUI for local files | ✅ |
+
+blobfish does not try to replace these tools — it builds on kopia and focuses on one job:
+**S3 → independent, encrypted backup → painless restore.**
+
+## Configuration
+
+| Variable | Default | Purpose |
 |---|---|---|
-| `BLOBFISH_KEY_MODE` | `file` | `file` (Docker Secret) oder `passphrase` |
-| `BLOBFISH_KEY_FILE` | `/keys/master.key` (Volume), sonst `/run/secrets/blobfish_master_key` | Pfad des Master-Keys |
-| `BLOBFISH_LISTEN` | `:8443` | Listen-Adresse |
-| `BLOBFISH_TLS_CERT` / `_KEY` | – | eigenes Zertifikat (sonst selbstsigniert) |
-| `BLOBFISH_TLS_SANS` | – | zusätzliche Namen/IPs für das selbstsignierte Zertifikat |
-| `BLOBFISH_TLS_DISABLE` + `BLOBFISH_BEHIND_PROXY` | `false` | nur hinter TLS-terminierendem Reverse Proxy |
-| `BLOBFISH_LOCAL_REPO_ROOT` | `/repos` | erlaubter Bereich für lokale Repositories |
-| `BLOBFISH_MAX_CONCURRENT_RUNS` | `2` | parallele Läufe |
-| `BLOBFISH_CACHE_MB` | `2048` | kopia-Cache pro Repository |
-| `BLOBFISH_SESSION_IDLE` / `_MAX` | `30m` / `12h` | Session-Timeouts |
-| `BLOBFISH_PROTECT_DAYS` | `14` | Snapshots jünger als N Tage werden nie gelöscht (nur auf dem Host änderbar) |
-| `BLOBFISH_PUBLIC_URL` | – | Basis-URL für Links in Benachrichtigungen |
-| `TZ` | UTC | Zeitzone für Zeitpläne |
+| `BLOBFISH_KEY_MODE` | `file` | `file` (key volume / Docker secret) or `passphrase` |
+| `BLOBFISH_KEY_FILE` | `/keys/master.key` | path of the master key (falls back to `/run/secrets/blobfish_master_key`) |
+| `BLOBFISH_LISTEN` | `:8443` | listen address |
+| `BLOBFISH_TLS_CERT` / `_KEY` | – | own certificate (otherwise self-signed) |
+| `BLOBFISH_TLS_SANS` | – | extra names/IPs for the self-signed certificate |
+| `BLOBFISH_TLS_DISABLE` + `BLOBFISH_BEHIND_PROXY` | `false` | only behind a TLS-terminating reverse proxy |
+| `BLOBFISH_PROTECT_DAYS` | `14` | snapshots younger than N days are never deleted (host-side setting only) |
+| `BLOBFISH_PUBLIC_URL` | – | base URL for links in notifications |
+| `BLOBFISH_LOCAL_REPO_ROOT` | `/repos` | allowed location for local repositories |
+| `BLOBFISH_MAX_CONCURRENT_RUNS` | `2` | parallel runs |
+| `BLOBFISH_CACHE_MB` | `2048` | kopia cache per repository |
+| `BLOBFISH_SESSION_IDLE` / `_MAX` | `30m` / `12h` | session timeouts |
+| `TZ` | UTC | time zone for schedules |
 
-**NFS-Voraussetzungen:** NFSv4.x-Export, beschreibbar für UID/GID 10001 (z. B. `rw,all_squash,anonuid=10001,anongid=10001`). Der Container braucht `cap_add: SYS_ADMIN` und auf Hosts mit AppArmor `apparmor:unconfined`, siehe `deploy/docker-compose.yml`. Die Backup-Daten sind schon vor dem Versand Ende-zu-Ende verschlüsselt; Kerberos (`sec=krb5*`) wird nicht unterstützt.
+**NFS prerequisites:** an NFSv4.x export writable for UID/GID 10001 (e.g.
+`rw,all_squash,anonuid=10001,anongid=10001`). The container needs `cap_add: SYS_ADMIN` and, on
+AppArmor hosts, `apparmor:unconfined` — see [`deploy/docker-compose.yml`](deploy/docker-compose.yml).
 
-**Notfall-Login:** `docker exec -it blobfish blobfish reset-password admin`. Das deaktiviert TOTP und beendet alle Sessions.
+**Emergency login:** `docker exec -it blobfish blobfish reset-password admin` (disables TOTP and ends all sessions).
 
-## Entwicklung & Tests
+## Documentation
 
-Go muss lokal nicht installiert sein, alles läuft in Containern:
+| Document | Content |
+|---|---|
+| [docs/deployment.md](docs/deployment.md) | prerequisites, NFS export, least-privilege S3 policies, installation, TLS / reverse proxy, hardening |
+| [docs/operations.md](docs/operations.md) | schedules, space reclamation, alerting, updates, monitoring, troubleshooting, migration |
+| [docs/disaster-recovery.md](docs/disaster-recovery.md) | recovery after losing the container, `/data` or the master key; restore without blobfish |
+| [SECURITY.md](SECURITY.md) | security policy, threat model, cryptography, dependencies |
+| [CHANGELOG.md](CHANGELOG.md) | release history |
+
+The detailed guides are currently written in German.
+
+## FAQ
+
+<details>
+<summary><b>Can I restore without blobfish?</b></summary>
+
+Yes. The repository is a standard kopia repository. With the password from the recovery kit you can
+connect the plain `kopia` CLI and restore; every folder contains a `.blobfish-meta` file with the
+original S3 keys and metadata. See [docs/disaster-recovery.md](docs/disaster-recovery.md).
+</details>
+
+<details>
+<summary><b>Does blobfish modify or delete anything in my source buckets?</b></summary>
+
+No. Backups only list and read, so read-only credentials are enough (and recommended). Restores write
+only to buckets you explicitly enabled as restore targets, and by default never overwrite.
+</details>
+
+<details>
+<summary><b>How much storage do I need?</b></summary>
+
+Roughly the size of your data after deduplication and compression, plus the changes kept during the
+retention period. The dashboard shows used space and the savings factor per repository.
+Already-compressed formats (images, videos, archives) do not shrink further.
+</details>
+
+<details>
+<summary><b>Can I store the backups in S3 instead of NFS?</b></summary>
+
+Not yet. Repositories live on NFSv4 or a local directory, which keeps the backups independent of the
+object storage they protect.
+</details>
+
+<details>
+<summary><b>Does it work with MinIO, Ceph, Hetzner, Wasabi …?</b></summary>
+
+blobfish only uses the standard S3 API (ListObjectsV2, GetObject, PutObject, multipart upload).
+Enable *path-style* for endpoints without virtual-host buckets and the *compatibility mode* if a
+provider rejects SHA-256 checksum headers.
+</details>
+
+<details>
+<summary><b>What happens if a backup runs while objects change?</b></summary>
+
+S3 has no point-in-time listing, so a snapshot reflects the objects as they were read during the run;
+the listing time is recorded with the snapshot. Objects that change mid-read are detected
+(`If-Match`) and reported instead of being stored half-written.
+</details>
+
+## Development & contributing
+
+Only Docker is needed — Go runs in a container:
 
 ```bash
-scripts/go.sh test ./...          # Unit-Tests (inkl. Fuzz-Seeds)
-test/e2e/run.sh                   # S3-Integrationstests gegen SeaweedFS
-COMPAT=1 test/e2e/run.sh          # dito im Kompatibilitätsmodus
-docker build -t blobfish:dev . && test/e2e/gui.sh   # kompletter GUI-Durchlauf inkl. NFS
-test/e2e/dr.sh                    # danach: Disaster Recovery aus dem Repository
+make test          # vet + unit tests (incl. fuzz seeds)
+make integration   # S3 integration tests against SeaweedFS (normal + compatibility mode)
+make gui           # builds the image and runs the full web-UI journey incl. NFS
+make dr            # disaster-recovery test from the repository alone
 ```
 
-Nach `gui.sh` läuft eine befüllte Testinstanz. Zum Ansehen im Browser ohne vertrauenswürdiges Zertifikat lässt sie sich auf `http://localhost:8090` umschalten (Zugangsdaten in `test/e2e/data/gui-test-credentials.txt`):
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and pull-request guidelines, and
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-```bash
-cd test/e2e && docker compose -f docker-compose.app.yml -f docker-compose.gui.yml up -d blobfish
-```
+### Releases
 
-Aufräumen: `docker compose -f docker-compose.app.yml -f docker-compose.nfs.yml down -v`. Abkürzungen für alle Schritte stehen im `Makefile`.
+Pushing a SemVer tag (`git tag -a v0.2.0 -m "blobfish v0.2.0" && git push origin v0.2.0`) runs the
+full CI, builds `linux/amd64` + `linux/arm64`, scans with Trivy, publishes
+`ghcr.io/horizon-labs-hlabs/blobfish` (`X.Y.Z`, `X.Y`, `latest`), signs it with cosign, attaches
+build provenance and creates the GitHub release with a pinned `docker-compose.yml`, deploy bundle,
+SBOM and `SHA256SUMS`. Before 1.0, minor versions may contain breaking changes (listed in the
+[changelog](CHANGELOG.md)).
 
-## Releases
+## License
 
-Releases entstehen automatisch, sobald ein SemVer-Tag gepusht wird:
-```bash
-git tag -a v0.2.0 -m "blobfish v0.2.0" && git push origin v0.2.0
-```
-Der Workflow [.github/workflows/release.yml](.github/workflows/release.yml) führt zuerst die komplette CI aus (Unit-, Integrations-, GUI- und Disaster-Recovery-Tests). Danach baut er das Multi-Arch-Image (amd64/arm64), prüft es mit Trivy und veröffentlicht es unter `ghcr.io/horizon-labs-hlabs/blobfish` mit den Tags `X.Y.Z`, `X.Y` und `latest`. Das Image wird mit cosign signiert und mit einer Build-Provenance-Attestierung versehen. Zum GitHub Release gehören Release Notes, das Deploy-Bundle, eine gepinnte `docker-compose.yml`, die SBOM und `SHA256SUMS`. Tags wie `v0.2.0-rc.1` werden als Pre-Release ohne `latest` veröffentlicht. Versionierung nach [SemVer](https://semver.org/lang/de/); vor 1.0 können Minor-Versionen Breaking Changes enthalten (stehen in den Release Notes).
-
+blobfish is open source under the [Apache License 2.0](LICENSE). Third-party components are listed in [NOTICE](NOTICE).
 
 ---
 
-© 2026 Horizon Labs
+<p align="center">
+  Made by <a href="https://hlabs.biz"><b>Horizon Labs</b></a> ·
+  <a href="https://hlabs.biz/blobfish.html">blobfish website</a> ·
+  <a href="https://hlabs.biz/blobfish.html#kontakt">Contact</a>
+</p>

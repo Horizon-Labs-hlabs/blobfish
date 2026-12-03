@@ -121,7 +121,7 @@ jobs:
           grep -q "image: ${IMAGE}:${VERSION}" dist/docker-compose.yml || { echo "::error::compose pinning failed"; exit 1; }
           # deployment bundle: compose file + documentation
           mkdir -p "bundle/blobfish-${TAG}/docs"
-          cp dist/docker-compose.yml README.md SECURITY.md "bundle/blobfish-${TAG}/"
+          cp dist/docker-compose.yml README.md README.de.md SECURITY.md LICENSE NOTICE CHANGELOG.md "bundle/blobfish-${TAG}/"
           cp docs/*.md "bundle/blobfish-${TAG}/docs/"
           tar -C bundle -czf "dist/blobfish-${TAG}-deploy.tar.gz" "blobfish-${TAG}"
           # SBOM (software bill of materials) of the release build; BuildKit additionally

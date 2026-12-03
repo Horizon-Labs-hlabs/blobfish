@@ -11,7 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/blobfish/blobfish/internal/s3x"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3x"
 )
 
 func main() {

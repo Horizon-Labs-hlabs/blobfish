@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Base images are pinned by digest (multi-arch index); Renovate/Dependabot keep them current.
+# Base images are pinned by digest (multi-arch index); Dependabot keeps them current.
 # The Go stage always runs on the build host and cross-compiles for the target platform
 # (fast multi-arch builds without QEMU emulation of the compiler).
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build

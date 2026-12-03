@@ -11,7 +11,7 @@ import (
 	"github.com/kopia/kopia/snapshot/policy"
 	"github.com/kopia/kopia/snapshot/upload"
 
-	bfrepo "github.com/blobfish/blobfish/internal/repo"
+	bfrepo "github.com/Horizon-Labs-hlabs/blobfish/internal/repo"
 )
 
 // ConfigSource is the kopia source under which blobfish stores copies of its own configuration

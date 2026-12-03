@@ -16,12 +16,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	kopiarepo "github.com/kopia/kopia/repo"
 
-	"github.com/blobfish/blobfish/internal/config"
-	"github.com/blobfish/blobfish/internal/mount"
-	"github.com/blobfish/blobfish/internal/repo"
-	"github.com/blobfish/blobfish/internal/s3x"
-	"github.com/blobfish/blobfish/internal/secrets"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/config"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/mount"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/repo"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3x"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/secrets"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 // Meta keys.

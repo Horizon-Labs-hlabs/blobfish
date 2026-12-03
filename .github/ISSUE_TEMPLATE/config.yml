@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Horizon-Labs-hlabs/blobfish/security/advisories/new
+    about: Please report security issues privately – never as a public issue.
+  - name: Questions & setup help
+    url: https://hlabs.biz/blobfish.html#kontakt
+    about: Questions about setup or operation – contact Horizon Labs.
+  - name: Product website
+    url: https://hlabs.biz/blobfish.html
+    about: Overview, quick start and contact (Horizon Labs).

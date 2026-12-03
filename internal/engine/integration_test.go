@@ -25,10 +25,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go/middleware"
 
-	"github.com/blobfish/blobfish/internal/mount"
-	bfrepo "github.com/blobfish/blobfish/internal/repo"
-	"github.com/blobfish/blobfish/internal/s3x"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/mount"
+	bfrepo "github.com/Horizon-Labs-hlabs/blobfish/internal/repo"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3x"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 type obj struct {

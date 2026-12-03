@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blobfish/blobfish/internal/app"
-	"github.com/blobfish/blobfish/internal/engine"
-	"github.com/blobfish/blobfish/internal/s3fs"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/app"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3fs"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 type jobRow struct {

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/blobfish/blobfish/internal/cron"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/cron"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 // NextRun computes the next activation of a cron expression after t (nil if none/empty).

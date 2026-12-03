@@ -1,0 +1,14 @@
+blobfish
+Copyright 2026 Horizon Labs (https://hlabs.biz)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software and assets, notably:
+- kopia (https://github.com/kopia/kopia), Apache License 2.0
+- AWS SDK for Go v2 (https://github.com/aws/aws-sdk-go-v2), Apache License 2.0
+- modernc.org/sqlite (https://gitlab.com/cznic/sqlite), BSD-3-Clause
+- golang.org/x/crypto, golang.org/x/term (https://go.googlesource.com), BSD-3-Clause
+- Inter and Montserrat fonts (web/static/fonts), SIL Open Font License 1.1
+- nfs-utils mount.nfs helper in the container image (https://linux-nfs.org), GPL-2.0
+A complete list of dependencies with their licenses is published as SBOM
+(*.sbom.spdx.json) with every release.

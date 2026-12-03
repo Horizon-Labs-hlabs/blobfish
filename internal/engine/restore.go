@@ -27,8 +27,8 @@ import (
 	"github.com/kopia/kopia/repo"
 	"github.com/kopia/kopia/snapshot"
 
-	"github.com/blobfish/blobfish/internal/s3fs"
-	"github.com/blobfish/blobfish/internal/s3x"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3fs"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3x"
 )
 
 // Conflict modes for restores.

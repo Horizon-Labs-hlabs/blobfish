@@ -21,8 +21,8 @@ import (
 	"github.com/kopia/kopia/snapshot/snapshotfs"
 	"github.com/kopia/kopia/snapshot/upload"
 
-	bfrepo "github.com/blobfish/blobfish/internal/repo"
-	"github.com/blobfish/blobfish/internal/s3fs"
+	bfrepo "github.com/Horizon-Labs-hlabs/blobfish/internal/repo"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3fs"
 )
 
 // Logger receives run log lines.

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blobfish/blobfish/internal/notify"
-	"github.com/blobfish/blobfish/internal/secrets"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/notify"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/secrets"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 // Meta keys for notification settings and confirmations.

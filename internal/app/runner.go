@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blobfish/blobfish/internal/engine"
-	"github.com/blobfish/blobfish/internal/s3x"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3x"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 // Runner executes runs with bounded concurrency.

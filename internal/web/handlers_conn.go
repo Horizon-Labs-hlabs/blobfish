@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/blobfish/blobfish/internal/s3x"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3x"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 type connData struct {

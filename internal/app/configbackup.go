@@ -9,7 +9,7 @@ import (
 
 	kopiarepo "github.com/kopia/kopia/repo"
 
-	"github.com/blobfish/blobfish/internal/engine"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
 )
 
 const configReadme = `blobfish – Konfigurationssicherung

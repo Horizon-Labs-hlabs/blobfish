@@ -1,3 +1,23 @@
+# Security Policy
+
+## Reporting a vulnerability
+
+Please **do not open public issues** for security problems. Report them privately via
+[GitHub → Security → Report a vulnerability](https://github.com/Horizon-Labs-hlabs/blobfish/security/advisories/new)
+or by e-mail to [hello@hlabs.biz](mailto:hello@hlabs.biz) (subject: "blobfish security").
+We acknowledge reports within 3 working days and coordinate a fix and disclosure with you.
+
+## Supported versions
+
+| Version | Supported |
+|---|---|
+| latest 0.x release | ✅ security fixes |
+| older 0.x releases | ❌ please update |
+
+The security model below is written in German; an English summary is part of the [README](README.md#security).
+
+---
+
 # Sicherheitsmodell von blobfish
 
 ## Schutzziele
@@ -80,8 +100,8 @@ Kurz: blobfish schützt vor Fehlbedienung, kompromittierten S3-Zugangsdaten und 
 - Go 1.27, kopia v0.23.1 (Library, hinter `internal/repo` gekapselt), aws-sdk-go-v2, modernc.org/sqlite (pure Go), golang.org/x/crypto. Kein eigener Cron-, TOTP- oder JS-Framework-Code von Dritten.
 - Prüfung zum Stand 01.12.2026: `govulncheck`: keine Befunde; Trivy-Image-Scan: 0 Schwachstellen.
 - **Bekannter Hinweis:** CVE-2026-124029 (Path Traversal in kopias *lokalem* Restore, „bis 0.23.1“) betrifft blobfish nicht. blobfish nutzt diese Funktion nicht, schreibt nur nach S3 bzw. in einen tar-Stream und validiert alle Entry-Namen. kopia wird aktualisiert, sobald ein Fix erscheint.
-- Update-Prozess: Renovate/Dependabot-PRs → CI (Unit-, Integrations- und GUI-Tests, govulncheck, Trivy) → bei kopia-Updates zusätzlich die Restore-Suite (`test/e2e/run.sh`, `COMPAT=1`) und der kopia-CLI-Fallback-Test.
+- Update-Prozess: Dependabot-PRs → CI (Unit-, Integrations- und GUI-Tests, govulncheck, Trivy) → bei kopia-Updates zusätzlich die Restore-Suite (`test/e2e/run.sh`, `COMPAT=1`) und der kopia-CLI-Fallback-Test.
 
 ## Schwachstellen melden
 
-Bitte vertraulich an die Maintainer melden (nicht als öffentliches Issue).
+Siehe oben (*Reporting a vulnerability*): vertraulich über GitHub Security Advisories oder per E-Mail an hello@hlabs.biz, nie als öffentliches Issue.

@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Do not post secrets** (keys, passwords, recovery kits, tokens).
+        Security issues: please use *Report a vulnerability* instead.
+  - type: input
+    id: version
+    attributes:
+      label: blobfish version
+      description: Shown in the footer of the web UI or via `docker compose exec blobfish blobfish version`
+      placeholder: v0.1.2
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: "`docker compose logs blobfish` (remove anything sensitive)"
+      render: text
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Repository storage
+      options: [NFS, Local directory / volume, Not relevant]
+  - type: input
+    id: s3
+    attributes:
+      label: S3 provider
+      placeholder: AWS, Hetzner, Ceph, Garage, SeaweedFS, Wasabi …
+  - type: input
+    id: host
+    attributes:
+      label: Docker host
+      placeholder: Ubuntu 24.04 / Debian 13 / Synology / Proxmox LXC / Docker Desktop …

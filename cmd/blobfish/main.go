@@ -35,14 +35,14 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/blobfish/blobfish/internal/app"
-	"github.com/blobfish/blobfish/internal/auth"
-	"github.com/blobfish/blobfish/internal/config"
-	"github.com/blobfish/blobfish/internal/mount"
-	"github.com/blobfish/blobfish/internal/secrets"
-	"github.com/blobfish/blobfish/internal/store"
-	"github.com/blobfish/blobfish/internal/tlsutil"
-	"github.com/blobfish/blobfish/internal/web"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/app"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/auth"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/config"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/mount"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/secrets"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/tlsutil"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/web"
 )
 
 var version = "dev"

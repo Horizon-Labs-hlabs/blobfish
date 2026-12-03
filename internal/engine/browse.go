@@ -16,7 +16,7 @@ import (
 	"github.com/kopia/kopia/snapshot/policy"
 	"github.com/kopia/kopia/snapshot/snapshotfs"
 
-	"github.com/blobfish/blobfish/internal/s3fs"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3fs"
 )
 
 // SnapshotInfo is a snapshot summary for the GUI.

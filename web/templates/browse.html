@@ -23,10 +23,10 @@
       <tr>
         <td><input type="checkbox" name="item" value="{{.EncName}}"></td>
         {{if .IsDir}}
-          <td>📁 <a href="/snapshots/{{$d.Repo.ID}}/s/{{$i.ID}}?path={{pathJoin $d.Path .EncName}}">{{.Name}}/</a></td>
+          <td class="name">{{template "icon-folder"}}<a href="/snapshots/{{$d.Repo.ID}}/s/{{$i.ID}}?path={{pathJoin $d.Path .EncName}}">{{.Name}}/</a></td>
           <td>{{bytes .Size}}{{if .Files}} <span class="muted small">({{.Files}} Obj.)</span>{{end}}</td><td></td><td class="muted">Ordner</td><td></td>
         {{else}}
-          <td title="{{.Key}}">📄 {{.Name}}</td>
+          <td class="name" title="{{.Key}}">{{template "icon-file"}}{{.Name}}</td>
           <td>{{bytes .Size}}</td>
           <td class="small">{{time .ModTime}}</td>
           <td class="small muted">{{.ContentType}}</td>

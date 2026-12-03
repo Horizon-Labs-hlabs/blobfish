@@ -1,0 +1,24 @@
+# Weekly dependency updates (Go modules, base images, GitHub Actions). Every PR runs the full CI.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 10
+    groups:
+      aws-sdk:
+        patterns: ["github.com/aws/*"]
+      golang-x:
+        patterns: ["golang.org/x/*"]
+    labels: [dependencies]
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencies]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies]

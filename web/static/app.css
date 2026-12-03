@@ -164,6 +164,9 @@ summary { cursor: pointer; font-weight: 600; }
 .table tbody tr:hover td { background: color-mix(in srgb, var(--bg-soft) 55%, transparent); }
 .table td form { margin: 0; }
 .table.browse td:first-child, .table.browse th:first-child { width: 2rem; }
+.table td.name { white-space: nowrap; }
+.ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: .5rem; fill: var(--brand); }
+.ico-file { fill: var(--bg-soft); stroke: var(--ink-soft); stroke-width: 1.4; stroke-linejoin: round; }
 
 /* ---------- Badges & Hinweise ---------- */
 .badge { display: inline-flex; align-items: center; gap: .4rem; padding: .22rem .62rem; border-radius: 999px; border: 1px solid var(--line);
@@ -184,7 +187,7 @@ summary { cursor: pointer; font-weight: 600; }
 .kv { display: flex; justify-content: space-between; gap: 1rem; padding: .38rem 0; border-bottom: 1px dashed var(--line); align-items: baseline; }
 .kv:last-child { border-bottom: 0; }
 .kv > span:first-child { color: var(--ink-soft); }
-.kv strong { font-family: var(--f-head); font-weight: 700; }
+.kv strong { font-family: var(--f-head); font-weight: 700; white-space: nowrap; text-align: right; }
 .stat h3 { margin-top: 0; font-size: 1.05rem; }
 meter, progress { width: 100%; height: 8px; margin: .6rem 0; accent-color: var(--brand); }
 .muted { color: var(--ink-soft); }
@@ -219,7 +222,7 @@ meter, progress { width: 100%; height: 8px; margin: .6rem 0; accent-color: var(-
   .top { gap: 1rem; }
   .top nav a { padding: .55rem .5rem; letter-spacing: .06em; }
 }
-@media (max-width: 1250px) {
+@media (max-width: 1500px) {
   .logout .muted { display: none; }
   .top nav .l { display: none; }
   .top nav .s { display: inline; }

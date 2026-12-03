@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blobfish/blobfish/internal/app"
-	"github.com/blobfish/blobfish/internal/auth"
-	"github.com/blobfish/blobfish/internal/config"
-	"github.com/blobfish/blobfish/internal/mount"
-	"github.com/blobfish/blobfish/internal/notify"
-	"github.com/blobfish/blobfish/internal/secrets"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/app"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/auth"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/config"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/mount"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/notify"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/secrets"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 var usernameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{3,64}$`)

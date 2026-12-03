@@ -24,8 +24,8 @@ import (
 	"github.com/kopia/kopia/repo/maintenance"
 	"github.com/kopia/kopia/snapshot/policy"
 
-	"github.com/blobfish/blobfish/internal/mount"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/mount"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 // Identity used for kopia client options (also maintenance owner).

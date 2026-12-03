@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blobfish/blobfish/internal/app"
-	"github.com/blobfish/blobfish/internal/cron"
-	"github.com/blobfish/blobfish/internal/engine"
-	"github.com/blobfish/blobfish/internal/mount"
-	"github.com/blobfish/blobfish/internal/repo"
-	"github.com/blobfish/blobfish/internal/store"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/app"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/cron"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/mount"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/repo"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
 )
 
 type repoView struct {

@@ -69,7 +69,7 @@ Selbst gebaut: `git pull && docker compose -f deploy/docker-compose.yml build &&
 - Datenbank-Migrationen laufen beim Start automatisch. Eine ältere Version startet nicht mit einer neueren Datenbank, sie meldet stattdessen einen Fehler im Log.
 - Laufende Läufe werden beim Stoppen abgebrochen und als *fehlgeschlagen (Neustart)* markiert. Updates daher außerhalb der Backup-Fenster einspielen.
 - Nach einem Update: einen Job manuell sichern und eine Verifikation starten. Nach Updates der kopia-Version zusätzlich einen Probe-Restore durchführen.
-- Sicherheits-Updates des Basis-Systems kommen mit neuen Releases (beim Bau läuft `apk upgrade`). Die tägliche CI prüft das Image auf neue Schwachstellen; schlägt sie an, ein Patch-Release erstellen (siehe README → Releases).
+- Sicherheits-Updates des Basis-Systems kommen mit neuen Releases (beim Bau läuft `apk upgrade`). Die tägliche CI prüft das Image auf neue Schwachstellen; schlägt sie an, ein Patch-Release erstellen (siehe [README.de.md](../README.de.md#releases)).
 
 ## Monitoring
 

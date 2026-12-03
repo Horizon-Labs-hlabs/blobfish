@@ -23,7 +23,7 @@ Danach sind Login, Verbindungen und Jobs wieder da, und die S3-Zugangsdaten funk
 
 ## Szenario A2: ohne Konfigurationssicherung (Master-Key fehlt o. Ä.)
 
-1. blobfish neu installieren (README → Schnellstart) und das Setup durchführen.
+1. blobfish neu installieren ([README.de.md](../README.de.md#schnellstart)) und das Setup durchführen.
 2. **Repositories → Repository einbinden → „Bestehendes Repository verbinden“**.
 3. Speicherort (NFS-Server, Export, Unterverzeichnis) und **Repository-Passwort aus dem Recovery-Kit** eintragen.
 4. Unter **S3-Verbindungen** die Verbindung und den Ziel-Bucket neu anlegen (Ziel freigeben).

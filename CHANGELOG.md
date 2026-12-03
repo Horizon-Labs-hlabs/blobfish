@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to blobfish are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
+[Semantic Versioning](https://semver.org/) (before 1.0, minor versions may contain breaking changes).
+
+## [Unreleased]
+
+## [0.1.3] – 2026-12-03
+
+### Added
+- Apache-2.0 license, NOTICE, contributing guide, code of conduct, issue/PR templates.
+- English README (German version: README.de.md), screenshots.
+- Dependabot for Go modules, base images and GitHub Actions (replaces Renovate config).
+- Release bundle additionally contains README.de.md, LICENSE, NOTICE and CHANGELOG.md.
+
+### Changed
+- Go module path is now `github.com/Horizon-Labs-hlabs/blobfish`.
+
+### Fixed
+- Navigation still clipped "Einstellungen" at ~1440 px; short labels now below 1500 px.
+- Emoji file/folder icons rendered as empty boxes without an emoji font; replaced by SVG icons.
+- Dashboard values (sizes, free space) no longer wrap mid-value.
+
+## [0.1.2] – 2026-12-03
+
+### Added
+- NFS diagnostics: failed mounts are logged with details; typical `mount.nfs` errors
+  (missing kernel module, LXC/AppArmor, access denied, unreachable server, wrong version)
+  are translated into concrete fixes; the GUI warns when the host kernel has no NFS4.
+
+## [0.1.1] – 2026-12-03
+
+### Fixed
+- Header pushed user/logout off-screen on smaller windows; short navigation labels below 1250 px.
+- Spacing of stacked forms and messages, separate danger zones for deletions.
+- Bucket selection and registered-bucket table (saves on checkbox change).
+- Sharper anti-aliased logo in dark mode.
+
+## [0.1.0] – 2026-12-03
+
+First public release.
+
+### Added
+- Backups of S3 buckets/prefixes into an encrypted, deduplicated kopia repository on NFSv4 or a
+  local volume; incremental without re-downloading unchanged objects.
+- Folder-level restore into any enabled bucket/prefix with dry run, conflict modes and SHA-256
+  verification; tar.gz export and single-object download.
+- Web UI: S3 connections and buckets (source/target), repositories with recovery kit, jobs with
+  cron and GFS retention, snapshot browser, run history, verification and maintenance.
+- Data-loss protection: completeness check, shrink guard, deletion protection period, password
+  re-authentication for destructive actions, configuration backup into every repository.
+- Alerting via webhook and e-mail, watchdog for missed backups, `/healthz/backups`.
+- Security: AES-256-GCM repository encryption, XChaCha20-Poly1305 sealed secrets, Argon2id,
+  optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
+- Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
+
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/Horizon-Labs-hlabs/blobfish/releases/tag/v0.1.0

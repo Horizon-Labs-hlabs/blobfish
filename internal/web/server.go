@@ -19,11 +19,11 @@ import (
 
 	"github.com/kopia/kopia/snapshot"
 
-	"github.com/blobfish/blobfish/internal/app"
-	"github.com/blobfish/blobfish/internal/auth"
-	"github.com/blobfish/blobfish/internal/engine"
-	"github.com/blobfish/blobfish/internal/store"
-	webassets "github.com/blobfish/blobfish/web"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/app"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/auth"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
+	"github.com/Horizon-Labs-hlabs/blobfish/internal/store"
+	webassets "github.com/Horizon-Labs-hlabs/blobfish/web"
 )
 
 const (

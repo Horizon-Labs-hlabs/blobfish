@@ -1,4 +1,4 @@
-module github.com/blobfish/blobfish
+module github.com/Horizon-Labs-hlabs/blobfish
 
 go 1.27.4
 

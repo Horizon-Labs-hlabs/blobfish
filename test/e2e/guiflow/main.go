@@ -232,7 +232,7 @@ func main() {
 	must(h, "&lt;script&gt;alert(1)&lt;/", "escaped hostile key")
 	step("Snapshot durchsuchbar, feindliche Objektnamen werden escaped")
 	h, _ = get("/snapshots/" + repoID + "/s/" + snap + "?path=rechnungen/2026")
-	must(h, "📁", "browse subfolder")
+	must(h, `class="ico"`, "browse subfolder")
 
 	// download of hostile html file is served as opaque attachment
 	fr, err := client.Get(base + "/snapshots/" + repoID + "/s/" + snap + "/file?path=" + url.QueryEscape("<script>alert(1)<") + "%2Fscript>.html")
