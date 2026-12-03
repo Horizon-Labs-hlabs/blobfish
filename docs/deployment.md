@@ -11,6 +11,7 @@ Diese Anleitung führt von einem leeren Linux-Server bis zu einem laufenden blob
 | Netz – Benutzer | TCP 8443 (HTTPS) vom Admin-Netz zum Host |
 | Netz – S3 | ausgehend zu den S3-Endpoints (meist 443) |
 | Netz – NFS | ausgehend TCP 2049 zum NFS-Server (nur NFSv4, kein rpcbind/portmapper nötig) |
+| Kernel – NFS | Der Container mountet mit dem **Kernel des Docker-Hosts**: Dort muss der NFS-Client verfügbar sein (`sudo modprobe -a nfs nfsv4`, dauerhaft über `/etc/modules-load.d/nfs.conf`). In Proxmox-LXC zusätzlich Feature „NFS“ und privilegierter Container, oder NFS auf dem Host mounten (siehe [operations.md](operations.md#alternative-nfs-auf-dem-host-mounten)) |
 | Zeit | NTP-synchronisierte Uhr (S3-Signaturen, TOTP und Zeitpläne hängen davon ab) |
 
 Speicherbedarf auf dem Repository grob abschätzen: Datenmenge der Quellen × Kompressionsfaktor, plus die täglich geänderten Daten × Aufbewahrungsdauer. Bereits komprimierte Daten wie Bilder, Videos und Archive schrumpfen nicht. Das Dashboard zeigt den tatsächlichen Verbrauch und den Ersparnisfaktor.

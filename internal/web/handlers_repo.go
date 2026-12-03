@@ -63,7 +63,7 @@ func (s *Server) repoList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) repoNew(w http.ResponseWriter, r *http.Request) {
 	form := url.Values{"kind": {"nfs"}, "nfs_version": {"4.2"}, "subdir": {"blobfish-repo"}, "verify_schedule": {"0 3 * * 0"},
 		"verify_percent": {"5"}, "maintenance_schedule": {"30 2 * * *"}, "action": {"create"}, "local_path": {s.A.Cfg.LocalRoot}}
-	s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: form, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "LocalRoot": s.A.Cfg.LocalRoot}})
+	s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: form, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "KernelNFS": mount.KernelNFS4(), "LocalRoot": s.A.Cfg.LocalRoot}})
 }
 
 func validSubdir(sd string) bool {
@@ -150,12 +150,12 @@ func (s *Server) repoCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(errs) > 0 {
 		r.Form.Del("password")
-		s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: r.Form, Errors: errs, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "LocalRoot": s.A.Cfg.LocalRoot}})
+		s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: r.Form, Errors: errs, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "KernelNFS": mount.KernelNFS4(), "LocalRoot": s.A.Cfg.LocalRoot}})
 		return
 	}
 	if err := s.A.Store.SaveRepository(ctx, rp, s.A.SealRepoPassword(password)); err != nil {
 		errs["name"] = "Speichern fehlgeschlagen: " + err.Error()
-		s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: r.Form, Errors: errs, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "LocalRoot": s.A.Cfg.LocalRoot}})
+		s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: r.Form, Errors: errs, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "KernelNFS": mount.KernelNFS4(), "LocalRoot": s.A.Cfg.LocalRoot}})
 		return
 	}
 	opCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -177,7 +177,7 @@ func (s *Server) repoCreate(w http.ResponseWriter, r *http.Request) {
 			errs["form"] += " – Der Speicher muss für UID/GID 10001 beschreibbar sein (NFS z. B. all_squash,anonuid=10001,anongid=10001)."
 		}
 		r.Form.Del("password")
-		s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: r.Form, Errors: errs, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "LocalRoot": s.A.Cfg.LocalRoot}})
+		s.render(w, r, "repository_new", &Page{Title: "Repository einbinden", Nav: "repositories", Form: r.Form, Errors: errs, Data: map[string]any{"MountdOK": s.A.Mounter.Available(), "KernelNFS": mount.KernelNFS4(), "LocalRoot": s.A.Cfg.LocalRoot}})
 		return
 	}
 	_ = s.A.Store.SetRepoFlags(ctx, rp.ID, true, action == "connect")

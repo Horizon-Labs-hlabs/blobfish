@@ -61,7 +61,10 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.ln = ln
 	s.mu.Unlock()
 	go func() { <-ctx.Done(); ln.Close() }()
-	s.Log.Info("mountd listening", "socket", s.Socket, "root", s.Root)
+	s.Log.Info("mountd listening", "socket", s.Socket, "root", s.Root, "kernel_nfs4", KernelNFS4())
+	if !KernelNFS4() {
+		s.Log.Warn("host kernel has no nfs4 filesystem loaded yet – NFS repositories need the nfs/nfsv4 modules on the Docker host (sudo modprobe -a nfs nfsv4)")
+	}
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -143,7 +146,14 @@ func (s *Server) do(req Request) Response {
 		cmd := exec.Command("/sbin/mount.nfs4", server+":"+req.Export, target, "-n", "-o", opts)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			return Response{Error: fmt.Sprintf("mount fehlgeschlagen: %v: %s", err, strings.TrimSpace(string(out)))}
+			detail := strings.TrimSpace(string(out))
+			s.Log.Error("mount failed", "target", target, "server", req.Server, "export", req.Export, "options", opts,
+				"err", err, "output", detail, "kernel_nfs4", KernelNFS4())
+			msg := fmt.Sprintf("mount fehlgeschlagen: %s", detail)
+			if h := Hint(detail); h != "" {
+				msg += " – " + h
+			}
+			return Response{Error: msg}
 		}
 		s.Log.Info("mounted", "target", target, "server", req.Server, "export", req.Export, "options", opts)
 		return Response{OK: true, Mounted: true}

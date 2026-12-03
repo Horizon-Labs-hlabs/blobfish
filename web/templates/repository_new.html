@@ -19,6 +19,7 @@
     <label class="check"><input type="radio" name="kind" value="nfs" {{if ne (.Form.Get "kind") "local"}}checked{{end}}> NFS-Freigabe {{if not $d.MountdOK}}<span class="badge err">Mount-Helper fehlt</span>{{end}}</label>
     <label class="check"><input type="radio" name="kind" value="local" {{if eq (.Form.Get "kind") "local"}}checked{{end}}> Lokales Verzeichnis / Docker-Volume (unterhalb von <code>{{$d.LocalRoot}}</code>)</label>
     <div data-show-kind="nfs">
+      {{if and $d.MountdOK (not $d.KernelNFS)}}<div class="flash warn">Der Kernel des Docker-Hosts hat <strong>NFS4 derzeit nicht geladen</strong>. Beim Einbinden versucht er, das Modul nachzuladen; gelingt das nicht (z. B. in einem Proxmox-LXC), auf dem Docker-Host <code>sudo modprobe -a nfs nfsv4</code> ausführen bzw. im LXC die Option „NFS“ aktivieren. Alternativ das NFS auf dem Host mounten und als lokales Verzeichnis einbinden.</div>{{end}}
       <div class="cols tight">
         <label>NFS-Server <input name="nfs_server" value="{{.Form.Get "nfs_server"}}" placeholder="nas.local oder 10.0.0.5">{{with index .Errors "nfs_server"}}<span class="field-err">{{.}}</span>{{end}}</label>
         <label>Export-Pfad <input name="nfs_export" value="{{.Form.Get "nfs_export"}}" placeholder="/volume1/backup">{{with index .Errors "nfs_export"}}<span class="field-err">{{.}}</span>{{end}}</label>

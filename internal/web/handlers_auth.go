@@ -13,6 +13,7 @@ import (
 	"github.com/blobfish/blobfish/internal/app"
 	"github.com/blobfish/blobfish/internal/auth"
 	"github.com/blobfish/blobfish/internal/config"
+	"github.com/blobfish/blobfish/internal/mount"
 	"github.com/blobfish/blobfish/internal/notify"
 	"github.com/blobfish/blobfish/internal/secrets"
 	"github.com/blobfish/blobfish/internal/store"
@@ -237,6 +238,7 @@ type settingsData struct {
 	TOTPURI     string
 	Audit       []store.AuditEntry
 	MountdOK    bool
+	KernelNFS   bool
 	Cfg         *config.Config
 }
 
@@ -245,6 +247,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, d *setting
 	d.TOTPEnabled = len(u.TOTPSecret) > 0
 	d.Audit, _ = s.A.Store.ListAudit(r.Context(), 100)
 	d.MountdOK = s.A.Mounter.Available()
+	d.KernelNFS = mount.KernelNFS4()
 	d.Cfg = s.A.Cfg
 	if ns, sec, err := s.A.NotifyConfig(r.Context()); err == nil {
 		d.Notify, d.HasWebhook, d.HasSMTPPass = ns, sec.WebhookURL != "", sec.SMTPPassword != ""

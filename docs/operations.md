@@ -84,6 +84,7 @@ Selbst gebaut: `git pull && docker compose -f deploy/docker-compose.yml build &&
 |---|---|
 | „NFS-Mount-Helper nicht verfügbar“ | Container nicht als root gestartet oder `cap_add: SYS_ADMIN` fehlt |
 | `mount fehlgeschlagen: … permission denied` beim Mount | AppArmor blockiert mount(2): `security_opt: apparmor:unconfined`; SELinux: `label=disable` |
+| `mount fehlgeschlagen: … failed to prepare mount: No such device` (kommt sofort) | Der **Kernel des Docker-Hosts** hat keinen NFS-Client geladen; der Container nutzt den Host-Kernel. Auf dem Host: `sudo modprobe -a nfs nfsv4` und dauerhaft `printf 'nfs\nnfsv4\n' \| sudo tee /etc/modules-load.d/nfs.conf`. **Docker in Proxmox-LXC:** Module auf dem Proxmox-Host laden, LXC privilegiert betreiben und unter *Optionen → Features* „NFS“ aktivieren, oder die Alternative unten verwenden. Status: *Einstellungen → System → NFS4 im Kernel* |
 | `mount fehlgeschlagen: … access denied by server` | Export nicht für die Host-IP freigegeben oder kein NFSv4 aktiviert |
 | Repository anlegen: `permission denied` | Export nicht für UID/GID 10001 beschreibbar (`all_squash,anonuid=10001,anongid=10001`) |
 | GUI zeigt „gesperrt“ – Ursache steht auf der Seite und im Log | **`… does not exist`**: Key noch nicht angelegt → `docker compose run --rm blobfish key init` (neu) bzw. `… -T blobfish key import < master.key`, dann `docker compose restart blobfish`. **`… not accessible inside the container (stat … permission denied)`** bzw. **`not readable`**: bind-gemountete Key-Datei (Docker Secret), die SELinux, rootless Docker/userns-remap oder Docker Desktop blockieren → Key ins Volume importieren (wie oben) und den `secrets`-Abschnitt entfernen. **`does not match this installation`**: falscher Key für diese Datenbank. Passphrase-Modus: in der GUI entsperren |
@@ -93,6 +94,21 @@ Selbst gebaut: `git pull && docker compose -f deploy/docker-compose.yml build &&
 | Restore teilweise fehlgeschlagen | im Lauf „Fehlgeschlagene Objekte erneut wiederherstellen“; Rechte des Ziel-Buckets prüfen |
 | Login-Passwort vergessen | `docker exec -it blobfish blobfish reset-password <user>` (deaktiviert auch TOTP) |
 | Speicher wird nach Löschen nicht frei | Full-Maintenance braucht Sicherheitsabstand; nach 1–2 Tagen erneut prüfen oder Maintenance „full“ manuell starten |
+
+### Alternative: NFS auf dem Host mounten
+
+Kann der Container nicht selbst mounten (LXC, gehärtete Hosts, kein `SYS_ADMIN` erwünscht), mountest du den Export auf dem Docker-Host und bindest ihn als lokales Verzeichnis ein:
+
+```bash
+# /etc/fstab auf dem Docker-Host
+192.168.178.49:/blobfish  /srv/blobfish-nfs  nfs4  rw,hard,noatime,nosuid,nodev,noexec,_netdev  0 0
+```
+```yaml
+# docker-compose.yml
+    volumes:
+      - /srv/blobfish-nfs:/repos
+```
+In blobfish dann *Repository einbinden → Lokales Verzeichnis* mit Pfad `/repos` wählen. `SYS_ADMIN` und `apparmor:unconfined` können dann aus der Compose-Datei entfallen. Der Export muss weiterhin für UID/GID 10001 beschreibbar sein.
 
 ## Umzug auf einen anderen Host
 

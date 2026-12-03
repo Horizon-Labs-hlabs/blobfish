@@ -83,6 +83,7 @@
   <h2>System</h2>
   <div class="kv"><span>Schlüsselmodus</span><strong>{{if eq .KeyMode "passphrase"}}Passphrase (Argon2id, Entsperren nach Neustart){{else}}Key-Datei / Docker Secret{{end}}</strong></div>
   <div class="kv"><span>NFS-Mount-Helper</span>{{if $d.MountdOK}}<span class="badge ok">verfügbar</span>{{else}}<span class="badge muted">nicht verfügbar</span>{{end}}</div>
+  <div class="kv"><span>NFS4 im Kernel des Docker-Hosts</span>{{if $d.KernelNFS}}<span class="badge ok">geladen</span>{{else}}<span class="badge warn">nicht geladen</span>{{end}}</div>
   <div class="kv"><span>Datenverzeichnis</span><code>{{$d.Cfg.DataDir}}</code></div>
   <div class="kv"><span>Lokale Repositories unter</span><code>{{$d.Cfg.LocalRoot}}</code></div>
   <div class="kv"><span>Max. parallele Läufe</span>{{$d.Cfg.MaxConcurrent}}</div>
