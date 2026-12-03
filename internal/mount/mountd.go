@@ -217,4 +217,3 @@ func peerUID(c *net.UnixConn) (int, error) {
 	}
 	return uid, serr
 }
-

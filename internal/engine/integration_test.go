@@ -114,19 +114,19 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 
 	shared := rnd(3 << 20)
 	objects := map[string]obj{
-		"data/a.bin":                   {data: rnd(1 << 20), ct: "application/x-a", meta: map[string]string{"owner": "alice"}},
-		"data/b.bin":                   {data: shared},
-		"data/copy-of-b.bin":           {data: shared},
-		"data/sub/c.txt":               {data: []byte("hello world\n"), ct: "text/plain"},
-		"big/large.dat":                {data: rnd(40 << 20)},
-		"weird/.blobfish-meta":         {data: []byte("collides with sidecar")},
-		"weird/100% sure ü 🐡.txt":      {data: []byte("unicode")},
-		"weird/dir":                    {data: []byte("file named like a dir")},
-		"weird/dir/child":              {data: []byte("child")},
-		"weird/.kopiaignore":           {data: []byte("*\n")},
-		"weird/empty":                  {data: []byte{}},
-		"marker/":                      {data: []byte{}},
-		"marker/inside.txt":            {data: []byte("inside")},
+		"data/a.bin":              {data: rnd(1 << 20), ct: "application/x-a", meta: map[string]string{"owner": "alice"}},
+		"data/b.bin":              {data: shared},
+		"data/copy-of-b.bin":      {data: shared},
+		"data/sub/c.txt":          {data: []byte("hello world\n"), ct: "text/plain"},
+		"big/large.dat":           {data: rnd(40 << 20)},
+		"weird/.blobfish-meta":    {data: []byte("collides with sidecar")},
+		"weird/100% sure ü 🐡.txt": {data: []byte("unicode")},
+		"weird/dir":               {data: []byte("file named like a dir")},
+		"weird/dir/child":         {data: []byte("child")},
+		"weird/.kopiaignore":      {data: []byte("*\n")},
+		"weird/empty":             {data: []byte{}},
+		"marker/":                 {data: []byte{}},
+		"marker/inside.txt":       {data: []byte("inside")},
 	}
 	for k, o := range objects {
 		put(t, cl, src, k, o)

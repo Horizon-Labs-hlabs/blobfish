@@ -113,21 +113,21 @@ func Maintenance(ctx context.Context, rep repo.Repository, mode string, log Logg
 
 // RepoStats are storage statistics.
 type RepoStats struct {
-	PhysicalBytes   int64     `json:"physicalBytes"`
-	Blobs           int64     `json:"blobs"`
-	Snapshots       int       `json:"snapshots"`
-	Sources         int       `json:"sources"`
-	LatestLogical   int64     `json:"latestLogicalBytes"`  // sum of the latest snapshot of each source
-	AllLogical      int64     `json:"allLogicalBytes"`     // sum over all retained snapshots
-	FreeBytes       int64     `json:"freeBytes"`           // free space on the repository filesystem
-	TotalBytes      int64     `json:"totalBytes"`
-	ComputedAt      time.Time `json:"computedAt"`
-	FormatHash      string    `json:"hash"`
-	FormatEncrypt   string    `json:"encryption"`
-	FormatECC       string    `json:"ecc"`
-	FormatSplitter  string    `json:"splitter"`
-	FormatVersion   int       `json:"formatVersion"`
-	MaintenanceInfo string    `json:"maintenance,omitempty"`
+	PhysicalBytes    int64     `json:"physicalBytes"`
+	Blobs            int64     `json:"blobs"`
+	Snapshots        int       `json:"snapshots"`
+	Sources          int       `json:"sources"`
+	LatestLogical    int64     `json:"latestLogicalBytes"` // sum of the latest snapshot of each source
+	AllLogical       int64     `json:"allLogicalBytes"`    // sum over all retained snapshots
+	FreeBytes        int64     `json:"freeBytes"`          // free space on the repository filesystem
+	TotalBytes       int64     `json:"totalBytes"`
+	ComputedAt       time.Time `json:"computedAt"`
+	FormatHash       string    `json:"hash"`
+	FormatEncrypt    string    `json:"encryption"`
+	FormatECC        string    `json:"ecc"`
+	FormatSplitter   string    `json:"splitter"`
+	FormatVersion    int       `json:"formatVersion"`
+	MaintenanceInfo  string    `json:"maintenance,omitempty"`
 	LastConfigBackup time.Time `json:"lastConfigBackup"`
 }
 

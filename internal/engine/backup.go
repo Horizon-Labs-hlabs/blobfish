@@ -101,6 +101,7 @@ type BackupResult struct {
 	ProtectedSnaps  int    `json:"protectedSnapshots"`
 	Stored          int64  `json:"stored"`      // objects actually stored in the snapshot
 	Missing         int64  `json:"missing"`     // listed but not stored (unreadable)
+	MetaErrors      int64  `json:"metaErrors"`  // stored, but S3 metadata (HEAD/tags) unreadable
 	PrevObjects     int64  `json:"prevObjects"` // objects in the last trusted snapshot
 	ShrinkGuard     bool   `json:"shrinkGuard"` // retention suspended because the source shrank
 	ShrinkReason    string `json:"shrinkReason,omitempty"`
@@ -140,7 +141,10 @@ func (u *progress) HashedBytes(n int64)                   { u.p.HashedBytes.Add(
 func (u *progress) UploadedBytes(n int64)                 { u.p.UploadedBytes.Add(n) }
 func (u *progress) CachedFile(_ string, n int64)          { u.p.CachedFiles.Add(1); u.p.CachedBytes.Add(n) }
 func (u *progress) FinishedHashingFile(_ string, _ int64) { u.p.HashedFiles.Add(1) }
-func (u *progress) EstimatedDataSize(files, bytes int64)  { u.p.EstFiles.Store(files); u.p.EstBytes.Store(bytes) }
+func (u *progress) EstimatedDataSize(files, bytes int64) {
+	u.p.EstFiles.Store(files)
+	u.p.EstBytes.Store(bytes)
+}
 func (u *progress) StartedDirectory(d string) {
 	u.p.mu.Lock()
 	u.p.currentDir = d
@@ -277,6 +281,9 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 	res.UploadedBytes = prog.UploadedBytes.Load()
 	res.S3Lists, res.S3Heads, res.S3Gets, res.S3BytesRead = stats.Lists.Load(), stats.Heads.Load(), stats.Gets.Load(), stats.BytesRead.Load()
 	res.Excluded = stats.Excluded.Load()
+	if res.MetaErrors = stats.MetaErrors.Load(); res.MetaErrors > 0 {
+		log("warn", fmt.Sprintf("metadata (Content-Type, user metadata, tags) of %d object(s) could not be read; the data is backed up, the next run fetches the metadata again", res.MetaErrors))
+	}
 	res.Incomplete = man.IncompleteReason
 	res.DurationSeconds = int64(time.Since(start).Seconds())
 	log("info", fmt.Sprintf("snapshot %s saved: %d files, %s total, %s read from S3, %s new data written to repository, %d snapshot(s) expired by retention",

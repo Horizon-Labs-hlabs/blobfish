@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
@@ -110,10 +109,7 @@ func NewClient(c Conn) (*s3.Client, error) {
 		Credentials:  aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(c.AccessKey, c.SecretKey, "")),
 		HTTPClient:   &http.Client{Transport: tr},
 		UsePathStyle: c.PathStyle,
-		Retryer: retry.NewStandard(func(o *retry.StandardOptions) {
-			o.MaxAttempts = 6
-			o.MaxBackoff = 20 * time.Second
-		}),
+		Retryer:      newRetryer(),
 	}
 	if c.Endpoint != "" {
 		opts.BaseEndpoint = aws.String(strings.TrimRight(c.Endpoint, "/"))

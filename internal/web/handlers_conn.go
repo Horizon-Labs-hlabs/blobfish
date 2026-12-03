@@ -255,4 +255,3 @@ func (s *Server) bucketDelete(w http.ResponseWriter, r *http.Request) {
 	s.flash(r, "ok", "Bucket-Registrierung entfernt (Daten im Bucket bleiben unverändert).")
 	s.redirect(w, r, "/connections/"+itoa(b.ConnectionID))
 }
-

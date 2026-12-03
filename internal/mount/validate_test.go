@@ -58,10 +58,10 @@ func TestTargetConfined(t *testing.T) {
 
 func TestHint(t *testing.T) {
 	cases := map[string]string{
-		"mount.nfs4: failed to prepare mount: No such device":            "modprobe",
+		"mount.nfs4: failed to prepare mount: No such device":           "modprobe",
 		"mount.nfs4: access denied by server while mounting 1.2.3.4:/x": "Export",
-		"mount.nfs4: Connection refused":                                 "2049",
-		"mount.nfs4: Protocol not supported":                             "Version",
+		"mount.nfs4: Connection refused":                                "2049",
+		"mount.nfs4: Protocol not supported":                            "Version",
 	}
 	for out, want := range cases {
 		if h := Hint(out); !strings.Contains(h, want) {

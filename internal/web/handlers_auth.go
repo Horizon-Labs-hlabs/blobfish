@@ -233,13 +233,13 @@ type settingsData struct {
 	HasWebhook   bool
 	HasSMTPPass  bool
 	KeyConfirmed bool
-	TOTPEnabled bool
-	TOTPSecret  string
-	TOTPURI     string
-	Audit       []store.AuditEntry
-	MountdOK    bool
-	KernelNFS   bool
-	Cfg         *config.Config
+	TOTPEnabled  bool
+	TOTPSecret   string
+	TOTPURI      string
+	Audit        []store.AuditEntry
+	MountdOK     bool
+	KernelNFS    bool
+	Cfg          *config.Config
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, d *settingsData, errs map[string]string) {
@@ -345,7 +345,6 @@ func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request) {
 	s.flash(r, "warn", "Zwei-Faktor-Anmeldung deaktiviert.")
 	s.redirect(w, r, "/settings")
 }
-
 
 // settingsNotify stores notification settings. Requires the current password so a hijacked
 // session cannot silently disable alerting.

@@ -85,9 +85,9 @@ type jobForm struct {
 	ProtectDays   int
 	ShrinkPending bool
 	J             *store.Job
-	Buckets []*store.Bucket
-	Repos   []*store.Repository
-	Runs    []*store.Run
+	Buckets       []*store.Bucket
+	Repos         []*store.Repository
+	Runs          []*store.Run
 }
 
 func (s *Server) jobFormData(r *http.Request, j *store.Job) *jobForm {

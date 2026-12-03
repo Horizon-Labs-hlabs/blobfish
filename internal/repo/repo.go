@@ -359,4 +359,3 @@ func (m *Manager) CloseAll(ctx context.Context) {
 		delete(m.handles, id)
 	}
 }
-

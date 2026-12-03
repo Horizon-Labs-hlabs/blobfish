@@ -89,7 +89,7 @@ var funcs = template.FuncMap{
 		}
 		return "–"
 	},
-	"dur": func(d time.Duration) string { return d.String() },
+	"dur":  func(d time.Duration) string { return d.String() },
 	"secs": func(n int64) string { return (time.Duration(n) * time.Second).String() },
 	"statusClass": func(s string) string {
 		switch s {
@@ -163,18 +163,18 @@ func (s *Server) loadTemplates() error {
 
 // Page is the common template data.
 type Page struct {
-	Title    string
-	Nav      string
-	User     *store.User
-	CSRF     string
-	Flash    []Flash
-	Locked   bool
-	KeyMode  string
-	Data     any
-	Errors   map[string]string
-	Form     url.Values
-	Version  string
-	Bare     bool // no navigation (login/setup)
+	Title   string
+	Nav     string
+	User    *store.User
+	CSRF    string
+	Flash   []Flash
+	Locked  bool
+	KeyMode string
+	Data    any
+	Errors  map[string]string
+	Form    url.Values
+	Version string
+	Bare    bool // no navigation (login/setup)
 }
 
 // Version is set by main.

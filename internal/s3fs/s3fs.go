@@ -26,15 +26,16 @@ import (
 
 // Stats counts S3 requests issued while snapshotting.
 type Stats struct {
-	Lists     atomic.Int64
-	Heads     atomic.Int64
-	Gets      atomic.Int64
-	TagReads  atomic.Int64
-	BytesRead atomic.Int64
-	Objects   atomic.Int64
-	Bytes     atomic.Int64 // sum of listed object sizes
-	Dirs      atomic.Int64
-	Excluded  atomic.Int64
+	Lists      atomic.Int64
+	Heads      atomic.Int64
+	Gets       atomic.Int64
+	TagReads   atomic.Int64
+	BytesRead  atomic.Int64
+	Objects    atomic.Int64
+	Bytes      atomic.Int64 // sum of listed object sizes
+	Dirs       atomic.Int64
+	Excluded   atomic.Int64
+	MetaErrors atomic.Int64 // objects whose metadata (HEAD/tagging) could not be read
 }
 
 // Options configure the S3 source tree.
@@ -109,6 +110,9 @@ type ObjMeta struct {
 	StorageClass       string            `json:"sc,omitempty"`
 	UserMeta           map[string]string `json:"um,omitempty"`
 	Tags               map[string]string `json:"tags,omitempty"`
+	// MetaMissing marks metadata that could not be read; the next run fetches it again
+	// instead of carrying the gap forward.
+	MetaMissing bool `json:"mm,omitempty"`
 }
 
 // Sidecar is the per-directory metadata document.
@@ -305,7 +309,7 @@ func (d *dir) list(ctx context.Context) error {
 		if dirNames[n] {
 			n += collisionSuffix
 		}
-		if pm := prevMeta(prevSC, n); pm != nil && pm.ETag == ob.meta.ETag && pm.Size == ob.meta.Size && pm.LastModified.Equal(ob.meta.LastModified) {
+		if pm := prevMeta(prevSC, n); pm != nil && !pm.MetaMissing && pm.ETag == ob.meta.ETag && pm.Size == ob.meta.Size && pm.LastModified.Equal(ob.meta.LastModified) {
 			copyMeta(ob.meta, pm)
 		} else {
 			needMeta = append(needMeta, ob.meta)
@@ -316,7 +320,7 @@ func (d *dir) list(ctx context.Context) error {
 		o.Stats.Bytes.Add(ob.meta.Size)
 	}
 	if marker != nil {
-		if prevSC != nil && prevSC.Marker != nil && prevSC.Marker.ETag == marker.ETag && prevSC.Marker.LastModified.Equal(marker.LastModified) {
+		if prevSC != nil && prevSC.Marker != nil && !prevSC.Marker.MetaMissing && prevSC.Marker.ETag == marker.ETag && prevSC.Marker.LastModified.Equal(marker.LastModified) {
 			copyMeta(marker, prevSC.Marker)
 		} else {
 			needMeta = append(needMeta, marker)
@@ -370,7 +374,11 @@ func (d *dir) fetchMeta(ctx context.Context, metas []*ObjMeta) error {
 			o.Stats.Heads.Add(1)
 			h, err := o.Client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(o.Bucket), Key: aws.String(m.Key)})
 			if err != nil {
-				// Object may have been deleted since listing; the data read will report it.
+				// Object may have been deleted since listing (the data read reports that), or the
+				// endpoint is overloaded even after retries. Either way the metadata is missing:
+				// flag it so the run ends with a warning and the next run fetches it again.
+				m.MetaMissing = true
+				o.Stats.MetaErrors.Add(1)
 				o.Logf("warn", fmt.Sprintf("HEAD %q failed: %v", m.Key, err))
 				return
 			}
@@ -392,6 +400,8 @@ func (d *dir) fetchMeta(ctx context.Context, metas []*ObjMeta) error {
 				o.Stats.TagReads.Add(1)
 				t, err := o.Client.GetObjectTagging(ctx, &s3.GetObjectTaggingInput{Bucket: aws.String(o.Bucket), Key: aws.String(m.Key)})
 				if err != nil {
+					m.MetaMissing = true
+					o.Stats.MetaErrors.Add(1)
 					o.Logf("warn", fmt.Sprintf("tags of %q unreadable: %v", m.Key, err))
 				} else if len(t.TagSet) > 0 {
 					m.Tags = map[string]string{}
@@ -606,10 +616,10 @@ type memReader struct {
 	r *strings.Reader
 }
 
-func (r *memReader) Read(p []byte) (int, error)                   { return r.r.Read(p) }
-func (r *memReader) Seek(off int64, whence int) (int64, error)    { return r.r.Seek(off, whence) }
-func (r *memReader) Close() error                                 { return nil }
-func (r *memReader) Entry() (fs.Entry, error)                     { return r.m, nil }
+func (r *memReader) Read(p []byte) (int, error)                { return r.r.Read(p) }
+func (r *memReader) Seek(off int64, whence int) (int64, error) { return r.r.Seek(off, whence) }
+func (r *memReader) Close() error                              { return nil }
+func (r *memReader) Entry() (fs.Entry, error)                  { return r.m, nil }
 
 var (
 	_ fs.Directory = (*dir)(nil)

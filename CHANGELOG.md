@@ -6,6 +6,15 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] – 2026-12-03
+
+### Fixed
+- Overloaded S3 endpoints (503 SlowDown / ServiceUnavailable on many parallel requests) made
+  backups fail with "retry quota exceeded": the SDK's client-wide retry quota is gone, requests
+  are retried up to 10 times with exponential backoff (max. 30 s).
+- Objects whose metadata (HEAD/tags) could not be read kept empty metadata in all later snapshots;
+  they are now flagged, counted as a warning and re-read on the next run.
+
 ## [0.1.3] – 2026-12-03
 
 ### Added
@@ -55,7 +64,8 @@ First public release.
   optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
 - Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.0...v0.1.1

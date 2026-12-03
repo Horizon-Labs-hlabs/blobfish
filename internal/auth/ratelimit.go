@@ -85,4 +85,3 @@ func (t *Throttle) gcLocked(now time.Time) {
 		}
 	}
 }
-

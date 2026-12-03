@@ -195,7 +195,7 @@ func (r *Runner) execute(ctx context.Context, id int64, ar *ActiveRun) {
 			res, err = r.runBackup(ctx, run, ar, logf)
 			if res != nil {
 				stats, snapID = res, res.SnapshotID
-				warn = res.Errors > 0 || res.IgnoredErrors > 0 || res.Missing > 0 || res.ShrinkGuard
+				warn = res.Errors > 0 || res.IgnoredErrors > 0 || res.Missing > 0 || res.MetaErrors > 0 || res.ShrinkGuard
 			}
 		case store.KindRestore:
 			var res *engine.RestoreResult
