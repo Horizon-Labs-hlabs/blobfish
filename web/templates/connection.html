@@ -22,9 +22,12 @@
     <div class="actions"><button class="btn primary" type="submit">Speichern</button><a class="btn ghost" href="/connections">Zurück</a></div>
   </form>
   {{if $c.ID}}
-  <form method="post" action="/connections/{{$c.ID}}/delete" data-confirm="Verbindung wirklich löschen?">
-    {{template "csrf" .CSRF}}<button class="btn danger small" type="submit">Verbindung löschen</button>
-  </form>
+  <div class="danger-zone">
+    <p>Nur möglich, wenn keine Buckets mehr registriert sind. Daten im S3 bleiben unberührt.</p>
+    <form method="post" action="/connections/{{$c.ID}}/delete" data-confirm="Verbindung wirklich löschen?">
+      {{template "csrf" .CSRF}}<button class="btn danger small" type="submit">Verbindung löschen</button>
+    </form>
+  </div>
   {{end}}
 </section>
 
@@ -37,7 +40,8 @@
   <form method="post" action="/connections/{{$c.ID}}/buckets" class="discover">
     {{template "csrf" .CSRF}}
     <div class="flash ok">Verbindung erfolgreich.</div>
-    <div class="checklist">{{range $d.Discovered}}<label class="check"><input type="checkbox" name="bucket" value="{{.}}"> <code>{{.}}</code></label>{{end}}</div>
+    <p class="small muted">Buckets auswählen, die blobfish verwenden darf:</p>
+    <div class="checklist">{{range $d.Discovered}}<label class="check"><input type="checkbox" name="bucket" value="{{.}}"><code>{{.}}</code></label>{{end}}</div>
     <label class="check"><input type="checkbox" name="use_source" checked> als Backup-Quelle</label>
     <label class="check"><input type="checkbox" name="use_target"> als Restore-Ziel</label>
     <button class="btn primary" type="submit">Ausgewählte registrieren</button>
@@ -51,22 +55,22 @@
     <button class="btn" type="submit">Hinzufügen</button>
   </form>
   <table class="table">
-    <thead><tr><th>Bucket</th><th>Quelle</th><th>Restore-Ziel</th><th></th></tr></thead>
+    <thead><tr><th>Bucket</th><th>Verwendung</th><th></th></tr></thead>
     <tbody>
     {{range $d.Buckets}}
       <tr>
-        <td><code>{{.Name}}</code></td>
-        <td colspan="2">
-          <form method="post" action="/buckets/{{.ID}}" class="inline-form">
+        <td class="bucket-name"><code>{{.Name}}</code></td>
+        <td>
+          <form method="post" action="/buckets/{{.ID}}" class="bucket-flags" data-autosubmit>
             {{template "csrf" $.CSRF}}
-            <label class="check"><input type="checkbox" name="use_source" {{if .UseSource}}checked{{end}}> Quelle</label>
-            <label class="check"><input type="checkbox" name="use_target" {{if .UseTarget}}checked{{end}}> Ziel</label>
-            <button class="btn small" type="submit">Übernehmen</button>
+            <label class="check"><input type="checkbox" name="use_source" {{if .UseSource}}checked{{end}}> Backup-Quelle</label>
+            <label class="check"><input type="checkbox" name="use_target" {{if .UseTarget}}checked{{end}}> Restore-Ziel</label>
+            <button class="btn small" type="submit" data-autosubmit-fallback>Übernehmen</button>
           </form>
         </td>
-        <td><form method="post" action="/buckets/{{.ID}}/delete" data-confirm="Bucket-Registrierung entfernen? (Daten im Bucket bleiben unverändert)">{{template "csrf" $.CSRF}}<button class="btn small ghost" type="submit">Entfernen</button></form></td>
+        <td class="row-end"><form method="post" action="/buckets/{{.ID}}/delete" data-confirm="Bucket-Registrierung entfernen? (Daten im Bucket bleiben unverändert)">{{template "csrf" $.CSRF}}<button class="btn small ghost" type="submit">Entfernen</button></form></td>
       </tr>
-    {{else}}<tr><td colspan="4" class="muted">Noch keine Buckets registriert.</td></tr>{{end}}
+    {{else}}<tr><td colspan="3" class="muted">Noch keine Buckets registriert.</td></tr>{{end}}
     </tbody>
   </table>
 </section>

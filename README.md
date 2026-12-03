@@ -139,7 +139,7 @@ docker build -t blobfish:dev . && test/e2e/gui.sh   # kompletter GUI-Durchlauf i
 test/e2e/dr.sh                    # danach: Disaster Recovery aus dem Repository
 ```
 
-Nach `gui.sh` läuft eine befüllte Testinstanz. Zum Ansehen im Browser ohne vertrauenswürdiges Zertifikat lässt sie sich auf `http://localhost:8080` umschalten (Zugangsdaten in `test/e2e/data/gui-test-credentials.txt`):
+Nach `gui.sh` läuft eine befüllte Testinstanz. Zum Ansehen im Browser ohne vertrauenswürdiges Zertifikat lässt sie sich auf `http://localhost:8090` umschalten (Zugangsdaten in `test/e2e/data/gui-test-credentials.txt`):
 
 ```bash
 cd test/e2e && docker compose -f docker-compose.app.yml -f docker-compose.gui.yml up -d blobfish

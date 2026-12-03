@@ -84,7 +84,10 @@
 <section class="card" id="laeufe">
   <h2>Läufe</h2>
   {{template "runrows" $d.Runs}}
-  <form method="post" action="/jobs/{{$j.ID}}/delete" data-confirm="Job löschen? Vorhandene Snapshots bleiben erhalten.">{{template "csrf" .CSRF}}<button class="btn danger small">Job löschen</button></form>
+  <div class="danger-zone">
+    <p>Vorhandene Snapshots bleiben im Repository erhalten und sind weiterhin wiederherstellbar.</p>
+    <form method="post" action="/jobs/{{$j.ID}}/delete" data-confirm="Job löschen? Vorhandene Snapshots bleiben erhalten.">{{template "csrf" .CSRF}}<button class="btn danger small">Job löschen</button></form>
+  </div>
 </section>
 {{end}}
 {{end}}

@@ -59,11 +59,13 @@ h3 { font-weight: 700; font-size: 1rem; margin: 1rem 0 .5rem; }
   padding: 0 var(--pad); background: var(--nav-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; flex: none; }
 .brand img { height: 40px; width: auto; display: block; }
-.top nav { display: flex; gap: .15rem; flex: 1; overflow-x: auto; scrollbar-width: none; }
+/* min-width: 0 lets the nav shrink (and scroll) instead of pushing the logout area off-screen */
+.top nav { display: flex; gap: .15rem; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .top nav::-webkit-scrollbar { display: none; }
 .top nav a { font: 600 12px/1 var(--f-head); letter-spacing: .1em; text-transform: uppercase; color: var(--ink); opacity: .7;
   padding: .55rem .7rem; border-radius: 8px; white-space: nowrap; transition: opacity .2s, color .2s; }
 .top nav a:hover { opacity: 1; color: var(--brand-deep); text-decoration: none; }
+.top nav .s { display: none; }
 .top nav a.active { opacity: 1; color: var(--brand-deep); box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
 .logout { display: flex; align-items: center; gap: .7rem; flex: none; font-size: 13px; }
 
@@ -113,6 +115,11 @@ body.bare .foot a { color: #9fb8b2; }
 .toolbar { margin-bottom: .6rem; }
 .actions { display: flex; gap: .6rem; margin-top: 1rem; flex-wrap: wrap; align-items: center; }
 .actions form { margin: 0; }
+/* vertical rhythm for stacked forms and messages inside cards */
+.card > form + form, .card > form + .flash, .card > form + table, .card > .inline-form + form { margin-top: .9rem; }
+.discover { margin-top: .9rem; }
+.danger-zone { margin-top: 1.4rem; padding-top: 1.1rem; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.danger-zone p { margin: 0; color: var(--ink-soft); font-size: .86rem; }
 
 /* ---------- Formulare ---------- */
 label { display: block; margin: .7rem 0; font-weight: 500; font-size: .92rem; }
@@ -196,10 +203,32 @@ meter, progress { width: 100%; height: 8px; margin: .6rem 0; accent-color: var(-
 .crumbs { margin: .4rem 0 1rem; font-family: var(--mono); font-size: .9rem; word-break: break-all; }
 .steps li { margin: .4rem 0; }
 .steps li.done { color: var(--ink-soft); text-decoration: line-through; text-decoration-color: var(--coral); }
-.checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .2rem .8rem; margin: .5rem 0; }
+.checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .5rem; margin: .8rem 0; }
+.checklist label.check { margin: 0; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: border-color .2s, background .2s; }
+.checklist label.check:hover { border-color: var(--brand); }
+.checklist label.check:has(input:checked) { border-color: var(--brand); background: var(--ok-bg); }
+.checklist code { background: none; padding: 0; font-size: .9rem; }
+.bucket-flags { display: flex; align-items: center; gap: .3rem 1rem; flex-wrap: wrap; margin: 0; }
+.bucket-flags label.check { margin: 0; white-space: nowrap; }
+.bucket-name code, .table td code { background: none; padding: 0; }
+.table td.row-end { text-align: right; width: 1%; white-space: nowrap; }
 .live { margin-top: .8rem; }
 [hidden] { display: none !important; }
 
+@media (max-width: 1400px) {
+  .top { gap: 1rem; }
+  .top nav a { padding: .55rem .5rem; letter-spacing: .06em; }
+}
+@media (max-width: 1250px) {
+  .logout .muted { display: none; }
+  .top nav .l { display: none; }
+  .top nav .s { display: inline; }
+}
+@media (max-width: 900px) {
+  .top nav a { font-size: 11px; }
+  /* hint that the navigation scrolls horizontally */
+  .top nav { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+}
 @media (max-width: 600px) {
   .brand img { height: 32px; }
   .logout .muted { display: none; }

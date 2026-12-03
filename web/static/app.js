@@ -12,6 +12,12 @@
     }
   });
 
+  // Forms that save immediately when a checkbox changes (the submit button is only a no-JS fallback).
+  document.querySelectorAll("form[data-autosubmit]").forEach(function (f) {
+    f.querySelectorAll("[data-autosubmit-fallback]").forEach(function (b) { b.hidden = true; });
+    f.addEventListener("change", function () { f.requestSubmit(); });
+  });
+
   // "select all" checkboxes.
   document.querySelectorAll("[data-select-all]").forEach(function (box) {
     box.addEventListener("change", function () {

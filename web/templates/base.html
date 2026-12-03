@@ -25,10 +25,10 @@
   </a>
   <nav aria-label="Hauptnavigation">
     <a href="/" class="{{if eq .Nav "dashboard"}}active{{end}}">Übersicht</a>
-    <a href="/connections" class="{{if eq .Nav "connections"}}active{{end}}">S3-Verbindungen</a>
+    <a href="/connections" class="{{if eq .Nav "connections"}}active{{end}}"><span class="l">S3-Verbindungen</span><span class="s">Verbindungen</span></a>
     <a href="/repositories" class="{{if eq .Nav "repositories"}}active{{end}}">Repositories</a>
-    <a href="/jobs" class="{{if eq .Nav "jobs"}}active{{end}}">Backup-Jobs</a>
-    <a href="/snapshots" class="{{if eq .Nav "snapshots"}}active{{end}}">Snapshots &amp; Restore</a>
+    <a href="/jobs" class="{{if eq .Nav "jobs"}}active{{end}}"><span class="l">Backup-Jobs</span><span class="s">Jobs</span></a>
+    <a href="/snapshots" class="{{if eq .Nav "snapshots"}}active{{end}}"><span class="l">Snapshots &amp; Restore</span><span class="s">Restore</span></a>
     <a href="/runs" class="{{if eq .Nav "runs"}}active{{end}}">Verlauf</a>
     <a href="/settings" class="{{if eq .Nav "settings"}}active{{end}}">Einstellungen</a>
   </nav>
