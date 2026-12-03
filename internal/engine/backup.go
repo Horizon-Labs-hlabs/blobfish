@@ -253,7 +253,8 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 				" – confirm the new size on the job page once the source is verified")
 			return nil
 		}
-		deleted, protected, err := expire(ctx, w, si, nil, protectBefore(p.ProtectDays), false)
+		rp := p.Retention
+		deleted, protected, err := expire(ctx, w, si, &rp, protectBefore(p.ProtectDays), false)
 		if err != nil {
 			return fmt.Errorf("retention: %w", err)
 		}
@@ -292,7 +293,7 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 }
 
 func sourcePolicy(p BackupParams) *policy.Policy {
-	pol := &policy.Policy{RetentionPolicy: p.Retention}
+	pol := &policy.Policy{RetentionPolicy: KeepAll()}
 	if p.Compression != "" {
 		name := compression.Name(p.Compression)
 		if p.Compression == "none" {
@@ -307,6 +308,17 @@ func sourcePolicy(p BackupParams) *policy.Policy {
 	par := policy.OptionalInt(max(1, p.Parallelism))
 	pol.UploadPolicy.MaxParallelFileReads = &par
 	return pol
+}
+
+// KeepAll is the retention policy stored in the repository for blobfish sources.
+//
+// kopia applies the stored policy on its own while writing mid-upload checkpoints of
+// long backups (every 45 min), which would delete snapshots past blobfish's
+// protection period and shrink guard. Only blobfish itself expires snapshots – with
+// the job's rules from its database, see expire – so the repository policy keeps
+// everything.
+func KeepAll() policy.RetentionPolicy {
+	return RetentionFrom(1<<30, 0, 0, 0, 0, 0)
 }
 
 // RetentionFrom converts keep counts into a kopia retention policy (0 = not used).
@@ -345,7 +357,7 @@ func ApplyRetention(ctx context.Context, rep repo.Repository, si snapshot.Source
 		if err != nil || pol == nil {
 			pol = &policy.Policy{}
 		}
-		pol.RetentionPolicy = rp
+		pol.RetentionPolicy = KeepAll()
 		if err := policy.SetPolicy(ctx, w, si, pol); err != nil {
 			return err
 		}
@@ -433,11 +445,12 @@ func protectBefore(days int) time.Time {
 
 func countExpired(snaps []*snapshot.Manifest, rp policy.RetentionPolicy, before time.Time) (deleted, protected int, err error) {
 	rp.ComputeRetentionReasons(snaps)
+	latestComplete := latestCompleteStart(snaps)
 	for _, m := range snaps {
 		if len(m.RetentionReasons) > 0 || len(m.Pins) > 0 {
 			continue
 		}
-		if m.StartTime.ToTime().After(before) {
+		if !supersededCheckpoint(m, latestComplete) && m.StartTime.ToTime().After(before) {
 			protected++
 		} else {
 			deleted++
@@ -461,11 +474,12 @@ func expire(ctx context.Context, w repo.RepositoryWriter, si snapshot.SourceInfo
 		rp = &pol.RetentionPolicy
 	}
 	rp.ComputeRetentionReasons(snaps)
+	latestComplete := latestCompleteStart(snaps)
 	for _, m := range snaps {
 		if len(m.RetentionReasons) > 0 || len(m.Pins) > 0 {
 			continue
 		}
-		if m.StartTime.ToTime().After(before) {
+		if !supersededCheckpoint(m, latestComplete) && m.StartTime.ToTime().After(before) {
 			protected++
 			continue
 		}
@@ -477,6 +491,24 @@ func expire(ctx context.Context, w repo.RepositoryWriter, si snapshot.SourceInfo
 		deleted++
 	}
 	return deleted, protected, nil
+}
+
+// supersededCheckpoint reports a checkpoint of an interrupted run for which a newer
+// complete snapshot exists. Checkpoints are no backups of their own, so they are
+// removed right away instead of being kept for the protection period.
+func supersededCheckpoint(m *snapshot.Manifest, latestComplete time.Time) bool {
+	return m.IncompleteReason != "" && m.StartTime.ToTime().Before(latestComplete)
+}
+
+// latestCompleteStart returns the start time of the newest complete snapshot (zero if none).
+func latestCompleteStart(snaps []*snapshot.Manifest) time.Time {
+	var t time.Time
+	for _, m := range snaps {
+		if m.IncompleteReason == "" && m.StartTime.ToTime().After(t) {
+			t = m.StartTime.ToTime()
+		}
+	}
+	return t
 }
 
 func firstNonEmpty(a, b string) string {

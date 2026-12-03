@@ -9,6 +9,7 @@ import (
 
 	"github.com/kopia/kopia/repo"
 	"github.com/kopia/kopia/repo/blob"
+	"github.com/kopia/kopia/repo/content"
 	"github.com/kopia/kopia/repo/maintenance"
 	"github.com/kopia/kopia/snapshot"
 	"github.com/kopia/kopia/snapshot/snapshotfs"
@@ -113,21 +114,28 @@ func Maintenance(ctx context.Context, rep repo.Repository, mode string, log Logg
 
 // RepoStats are storage statistics.
 type RepoStats struct {
-	PhysicalBytes    int64     `json:"physicalBytes"`
-	Blobs            int64     `json:"blobs"`
-	Snapshots        int       `json:"snapshots"`
-	Sources          int       `json:"sources"`
-	LatestLogical    int64     `json:"latestLogicalBytes"` // sum of the latest snapshot of each source
-	AllLogical       int64     `json:"allLogicalBytes"`    // sum over all retained snapshots
-	FreeBytes        int64     `json:"freeBytes"`          // free space on the repository filesystem
-	TotalBytes       int64     `json:"totalBytes"`
-	ComputedAt       time.Time `json:"computedAt"`
-	FormatHash       string    `json:"hash"`
-	FormatEncrypt    string    `json:"encryption"`
-	FormatECC        string    `json:"ecc"`
-	FormatSplitter   string    `json:"splitter"`
-	FormatVersion    int       `json:"formatVersion"`
-	MaintenanceInfo  string    `json:"maintenance,omitempty"`
+	PhysicalBytes   int64     `json:"physicalBytes"`
+	Blobs           int64     `json:"blobs"`
+	Snapshots       int       `json:"snapshots"`
+	Sources         int       `json:"sources"`
+	LatestLogical   int64     `json:"latestLogicalBytes"` // sum of the latest snapshot of each source
+	AllLogical      int64     `json:"allLogicalBytes"`    // sum over all retained snapshots
+	FreeBytes       int64     `json:"freeBytes"`          // free space on the repository filesystem
+	TotalBytes      int64     `json:"totalBytes"`
+	ComputedAt      time.Time `json:"computedAt"`
+	FormatHash      string    `json:"hash"`
+	FormatEncrypt   string    `json:"encryption"`
+	FormatECC       string    `json:"ecc"`
+	FormatSplitter  string    `json:"splitter"`
+	FormatVersion   int       `json:"formatVersion"`
+	MaintenanceInfo string    `json:"maintenance,omitempty"`
+	// Cleanup state: pack files no index refers to (left by cancelled or still running
+	// backups) and data of expired snapshots that garbage collection already released.
+	OrphanBytes      int64     `json:"orphanBytes"`
+	OrphanBlobs      int64     `json:"orphanBlobs"`
+	ReleasedBytes    int64     `json:"releasedBytes"`
+	LastFullGC       time.Time `json:"lastFullGC"`
+	LastBlobCleanup  time.Time `json:"lastBlobCleanup"`
 	LastConfigBackup time.Time `json:"lastConfigBackup"`
 }
 
@@ -147,9 +155,26 @@ func Stats(ctx context.Context, rep repo.Repository, path string) (*RepoStats, e
 	st := &RepoStats{ComputedAt: time.Now()}
 	dr, ok := rep.(repo.DirectRepository)
 	if ok {
+		// Pack files referenced by the index (including contents already marked deleted).
+		referenced := map[blob.ID]struct{}{}
+		if err := dr.ContentReader().IterateContents(ctx, content.IterateOptions{IncludeDeleted: true}, func(ci content.Info) error {
+			referenced[ci.PackBlobID] = struct{}{}
+			if ci.Deleted {
+				st.ReleasedBytes += int64(ci.PackedLength)
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
 		if err := dr.BlobReader().ListBlobs(ctx, "", func(bm blob.Metadata) error {
 			st.PhysicalBytes += bm.Length
 			st.Blobs++
+			if isPackBlob(bm.BlobID) {
+				if _, ok := referenced[bm.BlobID]; !ok {
+					st.OrphanBytes += bm.Length
+					st.OrphanBlobs++
+				}
+			}
 			return nil
 		}); err != nil {
 			return nil, err
@@ -161,6 +186,8 @@ func Stats(ctx context.Context, rep repo.Repository, path string) (*RepoStats, e
 		of := dr.ObjectFormat()
 		st.FormatSplitter = of.Splitter
 		if s, err := maintenance.GetSchedule(ctx, dr); err == nil && s != nil {
+			st.LastFullGC = lastSuccess(s.Runs[maintenance.TaskSnapshotGarbageCollection])
+			st.LastBlobCleanup = lastSuccess(s.Runs[maintenance.TaskDeleteOrphanedBlobsFull])
 			if !s.NextFullMaintenanceTime.IsZero() {
 				st.MaintenanceInfo = "nächste Full-Maintenance frühestens " + s.NextFullMaintenanceTime.Local().Format("02.01.2006 15:04")
 			}
@@ -204,4 +231,19 @@ func Stats(ctx context.Context, rep repo.Repository, path string) (*RepoStats, e
 		st.TotalBytes = int64(sfs.Blocks) * int64(sfs.Bsize)
 	}
 	return st, nil
+}
+
+// isPackBlob reports whether a blob is a kopia pack file (data or metadata contents).
+func isPackBlob(id blob.ID) bool {
+	return len(id) > 0 && (id[0] == byte(content.PackBlobIDPrefixRegular[0]) || id[0] == byte(content.PackBlobIDPrefixSpecial[0]))
+}
+
+func lastSuccess(runs []maintenance.RunInfo) time.Time {
+	var t time.Time
+	for _, r := range runs {
+		if r.Success && r.End.After(t) {
+			t = r.End
+		}
+	}
+	return t
 }

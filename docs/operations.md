@@ -40,6 +40,15 @@ Nach dem Löschen vieler Snapshots wird der Platz also erst nach ein bis zwei Ma
 
 Geänderte Aufbewahrungsregeln greifen beim nächsten Backup, oder sofort über **Backup-Jobs → Job → „Aufbewahrung jetzt anwenden“** (mit Vorschau).
 
+### Abgebrochene Backups und Bereinigung
+
+Alle Jobs eines Repositories teilen sich dessen Datenblöcke (Deduplizierung); getrennt sind sie über ihre Snapshots, nicht über Unterordner. Wer Daten physisch trennen will, legt ein zweites Repository mit eigenem Unterverzeichnis an.
+
+- **Abgebrochener Lauf:** Es wird kein Snapshot gespeichert. Bereits übertragene Pack-Dateien sind von keinem Snapshot und keinem Index referenziert, also weder sichtbar noch wiederherstellbar. Die Full-Maintenance löscht sie mit kopias Sicherheitsabstand (frühestens nach 24 Stunden).
+- **Checkpoints:** Läufe über 45 Minuten schreiben Zwischenstände, in der Snapshot-Liste als „unvollständig“ markiert. Sobald ein neuerer vollständiger Snapshot desselben Jobs existiert, entfernt blobfish sie beim nächsten Backup (unabhängig von der Schutzfrist).
+- **Kontrolle:** Die Repository-Seite zeigt die letzte Full-Maintenance, nicht referenzierte Daten und zur Freigabe vorgemerkte Daten abgelaufener Snapshots. Eine erfolgreiche **Verifikation** bestätigt, dass alle Snapshots vollständig und lesbar sind.
+- Aufbewahrungsregeln wendet ausschließlich blobfish an (mit Schutzfrist und Schrumpf-Schutz); die im Repository hinterlegte kopia-Policy behält alles, damit kopia selbst – etwa beim Schreiben von Checkpoints – nichts löscht.
+
 ## Was du sichern musst (blobfish selbst)
 
 | Was | Warum | Wie |

@@ -24,6 +24,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go/middleware"
+	"github.com/kopia/kopia/fs"
+	"github.com/kopia/kopia/repo"
+	"github.com/kopia/kopia/repo/blob"
+	"github.com/kopia/kopia/repo/manifest"
+	"github.com/kopia/kopia/snapshot"
+	"github.com/kopia/kopia/snapshot/policy"
 
 	"github.com/Horizon-Labs-hlabs/blobfish/internal/mount"
 	bfrepo "github.com/Horizon-Labs-hlabs/blobfish/internal/repo"
@@ -285,7 +291,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if _, err := Backup(ctx, rep, params, &Progress{}, logger(t)); err != nil {
 		t.Fatal(err)
 	}
-	snaps, err := ListSnapshots(ctx, rep, SourceFor(1, src, ""))
+	snaps, err := ListSnapshots(ctx, rep, SourceFor(1, src, ""), nil)
 	if err != nil || len(snaps) != 3 {
 		t.Errorf("retention: expected 3 snapshots, got %d (%v)", len(snaps), err)
 	}
@@ -384,7 +390,7 @@ func TestGuards(t *testing.T) {
 	params := BackupParams{JobID: 9, JobName: "guards", Client: cl, Compat: conn.CompatMode, Bucket: src, Parallelism: 4,
 		Retention: RetentionFrom(1, 0, 0, 0, 0, 0), ShrinkGuardPct: 50}
 	count := func() int {
-		s, err := ListSnapshots(ctx, rep, si)
+		s, err := ListSnapshots(ctx, rep, si, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -475,3 +481,120 @@ func TestGuards(t *testing.T) {
 		t.Fatalf("changed object not reported as missing: stored=%d files=%d missing=%d", r.Stored, r.Files, r.Missing)
 	}
 }
+
+// Cancelled/interrupted runs must not leave lasting traces: superseded checkpoints are
+// removed by the next complete backup (despite the protection period), kopia's own
+// checkpoint retention must find a keep-everything policy, and unreferenced pack files
+// are reported.
+func TestCheckpointsAndOrphans(t *testing.T) {
+	conn := s3conn(t)
+	cl, err := s3x.NewClient(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	src := fmt.Sprintf("cleanup-%d", time.Now().UnixNano())
+	mkbucket(t, cl, src)
+	for i := 0; i < 5; i++ {
+		put(t, cl, src, fmt.Sprintf("o-%d", i), obj{data: rnd(8192)})
+	}
+	dir := t.TempDir()
+	m := bfrepo.NewManager(filepath.Join(dir, "cfg"), filepath.Join(dir, "cache"), 256, filepath.Join(dir, "mnt"), &mount.Client{}, slog.Default())
+	rp := &store.Repository{ID: 3, Name: "cleanup", Kind: "local", LocalPath: filepath.Join(dir, "store"), Subdir: "repo"}
+	_ = os.MkdirAll(rp.LocalPath, 0o700)
+	const pw = "cleanup-test-password-0123456789abcdef"
+	if err := m.Create(ctx, rp, pw); err != nil {
+		t.Fatal(err)
+	}
+	rep, release, err := m.Open(ctx, rp, pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	si := SourceFor(11, src, "")
+	params := BackupParams{JobID: 11, JobName: "cleanup", Client: cl, Compat: conn.CompatMode, Bucket: src, Parallelism: 2,
+		Retention: RetentionFrom(1, 0, 0, 0, 0, 0), ProtectDays: 14}
+
+	r1, err := Backup(ctx, rep, params, &Progress{}, logger(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol, err := policy.GetDefinedPolicy(ctx, rep, si)
+	if err != nil || pol.RetentionPolicy.KeepLatest == nil || int(*pol.RetentionPolicy.KeepLatest) != 1<<30 {
+		t.Fatalf("stored policy must keep everything (kopia checkpoints apply it): %+v, %v", pol, err)
+	}
+
+	// Simulate a checkpoint left by an interrupted earlier run.
+	m1, err := snapshot.LoadSnapshot(ctx, rep, manifest.ID(r1.SnapshotID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := *m1
+	cp.ID = ""
+	cp.IncompleteReason = "checkpoint"
+	cp.StartTime = fs.UTCTimestampFromTime(m1.StartTime.ToTime().Add(-time.Minute))
+	if err := repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "test"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+		_, err := snapshot.SaveSnapshot(ctx, w, &cp)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	r2, err := Backup(ctx, rep, params, &Progress{}, logger(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("backup 2: expired=%d protected=%d guard=%v", r2.ExpiredSnaps, r2.ProtectedSnaps, r2.ShrinkGuard)
+	snaps, err := ListSnapshots(ctx, rep, si, &params.Retention)
+	for _, s := range snaps {
+		t.Logf("snap %s start=%s incomplete=%q reasons=%v", s.ID, s.Start.Format(time.RFC3339Nano), s.Incomplete, s.Retention)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	complete := 0
+	for _, s := range snaps {
+		if s.Incomplete != "" {
+			t.Errorf("superseded checkpoint %s still present", s.ID)
+		} else {
+			complete++
+		}
+	}
+	if complete != 2 { // keep-latest 1, but both are inside the protection period
+		t.Errorf("expected 2 protected complete snapshots, got %d", complete)
+	}
+
+	// Unreferenced pack file (as left by a cancelled session) is reported.
+	st, err := Stats(ctx, rep, m.Path(rp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.OrphanBlobs != 0 {
+		t.Fatalf("fresh repository reports %d orphaned blobs", st.OrphanBlobs)
+	}
+	dr := rep.(repo.DirectRepository)
+	junk := rnd(4096)
+	if err := repo.DirectWriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "test"}, func(ctx context.Context, dw repo.DirectRepositoryWriter) error {
+		return dw.BlobStorage().PutBlob(ctx, "p0123456789abcdef0123456789abcdef", byteBlob(junk), blob.PutOptions{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Stats(ctx, rep, m.Path(rp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.OrphanBlobs != 1 || st.OrphanBytes != int64(len(junk)) {
+		t.Errorf("orphan stats: blobs=%d bytes=%d", st.OrphanBlobs, st.OrphanBytes)
+	}
+}
+
+// byteBlob adapts a byte slice to blob.Bytes.
+type byteBlob []byte
+
+func (b byteBlob) Length() int                        { return len(b) }
+func (b byteBlob) WriteTo(w io.Writer) (int64, error) { n, err := w.Write(b); return int64(n), err }
+func (b byteBlob) Reader() io.ReadSeekCloser          { return nopCloser{bytes.NewReader(b)} }
+
+type nopCloser struct{ *bytes.Reader }
+
+func (nopCloser) Close() error { return nil }

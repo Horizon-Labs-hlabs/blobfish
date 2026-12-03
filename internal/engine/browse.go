@@ -96,14 +96,15 @@ func ListSources(ctx context.Context, rep repo.Repository) ([]SourceSummary, err
 	return out, nil
 }
 
-// ListSnapshots lists snapshots of a source, newest first, with retention reasons.
-func ListSnapshots(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo) ([]SnapshotInfo, error) {
+// ListSnapshots lists snapshots of a source, newest first, with the retention reasons
+// of the job's rules (rp; nil if the job no longer exists).
+func ListSnapshots(ctx context.Context, rep repo.Repository, si snapshot.SourceInfo, rp *policy.RetentionPolicy) ([]SnapshotInfo, error) {
 	snaps, err := snapshot.ListSnapshots(ctx, rep, si)
 	if err != nil {
 		return nil, err
 	}
-	if pol, _, _, err := policy.GetEffectivePolicy(ctx, rep, si); err == nil {
-		pol.RetentionPolicy.ComputeRetentionReasons(snaps)
+	if rp != nil {
+		rp.ComputeRetentionReasons(snaps)
 	}
 	sort.Slice(snaps, func(i, j int) bool { return snaps[i].StartTime.After(snaps[j].StartTime) })
 	out := make([]SnapshotInfo, 0, len(snaps))

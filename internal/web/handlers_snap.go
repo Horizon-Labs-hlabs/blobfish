@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kopia/kopia/snapshot"
+	"github.com/kopia/kopia/snapshot/policy"
 
 	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
 	"github.com/Horizon-Labs-hlabs/blobfish/internal/s3fs"
@@ -94,7 +95,16 @@ func (s *Server) snapList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	snaps, err := engine.ListSnapshots(r.Context(), rep, si)
+	var rpol *policy.RetentionPolicy
+	if jid, ok := strings.CutPrefix(si.UserName, "job"); ok {
+		if id, err := strconv.ParseInt(jid, 10, 64); err == nil {
+			if j, err := s.A.Store.GetJob(r.Context(), id); err == nil {
+				p := engine.RetentionFrom(j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual)
+				rpol = &p
+			}
+		}
+	}
+	snaps, err := engine.ListSnapshots(r.Context(), rep, si, rpol)
 	if err != nil {
 		s.fail(w, r, err, "/snapshots/"+itoa(rp.ID))
 		return

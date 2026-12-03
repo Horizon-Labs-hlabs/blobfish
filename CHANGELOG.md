@@ -6,6 +6,20 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] – 2026-12-03
+
+### Added
+- Repository page shows the cleanup state: last full maintenance, data no snapshot references
+  (left by cancelled or running backups) and data of expired snapshots awaiting release.
+- Cancelled backups explain in the run log what happens to already transferred data.
+
+### Fixed
+- kopia's mid-upload checkpoints (backups running longer than 45 min) applied the stored
+  retention policy on their own, bypassing the protection period and the shrink guard. The
+  repository policy now keeps everything; only blobfish expires snapshots, with the job's rules.
+- Checkpoints of interrupted runs are removed as soon as a newer complete snapshot exists
+  instead of being kept for the protection period.
+
 ## [0.1.4] – 2026-12-03
 
 ### Fixed
@@ -64,7 +78,8 @@ First public release.
   optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
 - Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.1...v0.1.2

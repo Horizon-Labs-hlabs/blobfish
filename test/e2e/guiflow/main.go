@@ -10,9 +10,9 @@ package main
 import (
 	"crypto/tls"
 	"encoding/json"
-	"net"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -310,7 +310,7 @@ func main() {
 		if m == nil {
 			fail("no snapshot on nfs repo")
 		}
-			h, _ = post("/snapshots/"+nfsRepo+"/s/"+m[1]+"/restore/start", url.Values{"path": {""}, "item": {"bilder"}, "target_bucket": {tb[1]},
+		h, _ = post("/snapshots/"+nfsRepo+"/s/"+m[1]+"/restore/start", url.Values{"path": {""}, "item": {"bilder"}, "target_bucket": {tb[1]},
 			"target_prefix": {"aus-nfs/"}, "conflict": {"overwrite"}, "verify": {"on"}}, tok)
 		must(h, "aktuelle Passwort angeben", "overwrite restore needs password")
 		step("Überschreibender Restore verlangt das Passwort")

@@ -31,6 +31,9 @@
   {{if .TotalBytes}}<div class="kv"><span>Freier Speicher</span><strong>{{bytes .FreeBytes}} von {{bytes .TotalBytes}}</strong></div>{{end}}
   <div class="kv"><span>Format</span><span class="small">v{{.FormatVersion}} · {{.FormatHash}} · {{.FormatEncrypt}} · {{.FormatSplitter}}{{if .FormatECC}} · ECC {{.FormatECC}}{{end}}</span></div>
   {{if .MaintenanceInfo}}<div class="kv"><span>Maintenance</span><span class="small">{{.MaintenanceInfo}}</span></div>{{end}}
+  <div class="kv"><span>Letzte Full-Maintenance</span><span class="small">{{if .LastFullGC.IsZero}}noch keine{{else}}{{time .LastFullGC}}{{end}}</span></div>
+  <div class="kv"><span>Nicht referenzierte Daten</span>{{if .OrphanBlobs}}<span class="small"><strong>{{bytes .OrphanBytes}}</strong> in {{.OrphanBlobs}} Dateien – aus abgebrochenen oder gerade laufenden Sicherungen; von keinem Snapshot referenziert, wird von der Full-Maintenance entfernt (frühestens nach 24 h)</span>{{else}}<span class="small">keine</span>{{end}}</div>
+  {{if .ReleasedBytes}}<div class="kv"><span>Zur Freigabe vorgemerkt</span><span class="small"><strong>{{bytes .ReleasedBytes}}</strong> aus abgelaufenen Snapshots – wird bei den nächsten Full-Maintenance-Läufen physisch freigegeben</span></div>{{end}}
   <div class="kv"><span>Letzte Konfigurationssicherung</span><span class="small">{{time .LastConfigBackup}}</span></div>
   <div class="kv"><span>Stand</span><span class="small">{{time .ComputedAt}}</span></div>
   {{else}}<p class="muted">Keine Statistik vorhanden.</p>{{end}}

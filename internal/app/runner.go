@@ -225,6 +225,11 @@ func (r *Runner) execute(ctx context.Context, id int64, ar *ActiveRun) {
 	switch {
 	case ar.Canceled || errors.Is(err, context.Canceled):
 		status, errMsg = store.RunCanceled, "abgebrochen"
+		if run.Kind == store.KindBackup {
+			logf("info", "Lauf abgebrochen – es wurde kein Snapshot gespeichert. Bereits übertragene Daten sind von keinem Snapshot referenziert, "+
+				"weder sichtbar noch wiederherstellbar und werden von der nächsten Full-Maintenance automatisch entfernt "+
+				"(Sicherheitsabstand: frühestens nach 24 Stunden).")
+		}
 	case err != nil:
 		status, errMsg = store.RunFailed, err.Error()
 		logf("error", err.Error())
