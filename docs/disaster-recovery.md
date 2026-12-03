@@ -6,8 +6,8 @@ blobfish speichert nach jedem erfolgreichen Backup eine Kopie seiner Konfigurati
 
 ```bash
 # 1. Konfiguration mit dem kopia-CLI aus dem Repository holen (Passwort aus dem Recovery-Kit)
-docker volume create deploy_blobfish-data   # Name, den deploy/docker-compose.yml verwendet
-docker run --rm -it --entrypoint sh -v /mnt/nas/blobfish-repo:/repo:ro -v deploy_blobfish-data:/out kopia/kopia:0.23.1 -c '
+docker volume create blobfish_blobfish-data   # Name, den docker-compose.yml verwendet (Projekt "blobfish")
+docker run --rm -it --entrypoint sh -v /mnt/nas/blobfish-repo:/repo:ro -v blobfish_blobfish-data:/out kopia/kopia:0.23.1 -c '
   export KOPIA_CONFIG_PATH=/tmp/k/c KOPIA_CACHE_DIRECTORY=/tmp/k/cache KOPIA_CHECK_FOR_UPDATES=false
   kopia repository connect filesystem --path=/repo --readonly
   kopia snapshot list blobfish-config@blobfish:/blobfish/config

@@ -50,22 +50,26 @@ Geänderte Aufbewahrungsregeln greifen beim nächsten Backup, oder sofort über 
 
 ```bash
 docker compose -f deploy/docker-compose.yml stop blobfish
-docker run --rm -v deploy_blobfish-data:/data:ro -v "$PWD":/out alpine tar czf /out/blobfish-data-$(date +%F).tgz -C /data .
+docker run --rm -v blobfish_blobfish-data:/data:ro -v "$PWD":/out alpine tar czf /out/blobfish-data-$(date +%F).tgz -C /data .
 docker compose -f deploy/docker-compose.yml start blobfish
 ```
 Die Datenbank enthält keine Secrets im Klartext, aber ohne den Master-Key sind diese Werte unbrauchbar. Archiv und Master-Key getrennt aufbewahren.
 
 ## Updates
 
+Mit Releases (empfohlen): Release Notes lesen, dann im Installationsverzeichnis die Version umstellen und neu starten. Daten und Key bleiben in den Volumes erhalten.
 ```bash
-git pull
-docker build -t blobfish:latest --build-arg VERSION=$(git describe --tags --always) .
-docker compose -f deploy/docker-compose.yml up -d
+cd /opt/blobfish
+tar xzf blobfish-v0.2.0-deploy.tar.gz --strip-components=1   # oder in docker-compose.yml die Image-Version anpassen
+docker compose pull && docker compose up -d
 ```
+Zurück auf die vorige Version geht nur ohne Datenbank-Migration dazwischen (siehe Release Notes).
+
+Selbst gebaut: `git pull && docker compose -f deploy/docker-compose.yml build && docker compose -f deploy/docker-compose.yml up -d`.
 - Datenbank-Migrationen laufen beim Start automatisch. Eine ältere Version startet nicht mit einer neueren Datenbank, sie meldet stattdessen einen Fehler im Log.
 - Laufende Läufe werden beim Stoppen abgebrochen und als *fehlgeschlagen (Neustart)* markiert. Updates daher außerhalb der Backup-Fenster einspielen.
 - Nach einem Update: einen Job manuell sichern und eine Verifikation starten. Nach Updates der kopia-Version zusätzlich einen Probe-Restore durchführen.
-- Das Image regelmäßig neu bauen, auch ohne Code-Änderung: `apk upgrade` holt dabei Sicherheits-Updates des Basis-Systems.
+- Sicherheits-Updates des Basis-Systems kommen mit neuen Releases (beim Bau läuft `apk upgrade`). Die tägliche CI prüft das Image auf neue Schwachstellen; schlägt sie an, ein Patch-Release erstellen (siehe README → Releases).
 
 ## Monitoring
 

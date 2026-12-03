@@ -71,14 +71,37 @@ Zu den einzelnen Rechten:
 
 ## 4. Installation
 
+**Empfohlen: fertiges Release.** Jedes Release unter *Releases* im GitHub-Repository enthält ein Multi-Arch-Image (amd64/arm64) in der GitHub Container Registry sowie `blobfish-vX.Y.Z-deploy.tar.gz` (Compose-Datei, auf die Version gepinnt, plus Doku).
+
 ```bash
-git clone <repo-url> blobfish && cd blobfish
-docker build -t blobfish:latest --build-arg VERSION=$(git describe --tags --always) .
+mkdir -p /opt/blobfish && cd /opt/blobfish
+# Deploy-Bundle des gewünschten Releases herunterladen (Releases-Seite) und entpacken:
+tar xzf blobfish-v0.1.0-deploy.tar.gz --strip-components=1
+docker compose pull
 ```
 
-**Master-Key erzeugen** (schützt die gespeicherten S3-Zugangsdaten und Repository-Passwörter). Er liegt im Docker-Volume `blobfish-key`, nur für root im Container lesbar:
+Ist das Repository privat, ist auch das Image privat. Dann vorher einmal anmelden, mit einem GitHub-Token, das nur `read:packages` darf:
 ```bash
-cd deploy
+echo "<token>" | docker login ghcr.io -u <github-user> --password-stdin
+```
+
+Optional die Herkunft des Images prüfen. Jedes Release ist mit cosign signiert und hat eine Build-Provenance-Attestierung; die genauen Befehle stehen in den Release Notes:
+```bash
+cosign verify ghcr.io/horizon-labs-hlabs/blobfish:0.1.0 \
+  --certificate-identity-regexp '^https://github.com/Horizon-Labs-hlabs/blobfish/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+**Alternative: selbst bauen** (z. B. für eigene Änderungen):
+```bash
+git clone https://github.com/Horizon-Labs-hlabs/blobfish.git && cd blobfish/deploy
+docker compose build
+```
+
+Die Compose-Datei verwendet den festen Projektnamen `blobfish`: Die Volumes heißen immer `blobfish_blobfish-data` und `blobfish_blobfish-key`, unabhängig vom Verzeichnis.
+
+**Master-Key erzeugen** (schützt die gespeicherten S3-Zugangsdaten und Repository-Passwörter). Er liegt im Docker-Volume `blobfish-key`, nur für root im Container lesbar. Im Verzeichnis mit der `docker-compose.yml`:
+```bash
 docker compose run --rm blobfish key init
 ```
 Den ausgegebenen Key (64 Hex-Zeichen) **sofort im Passwort-Manager ablegen**; später anzeigen geht mit `docker compose exec blobfish blobfish key show`. Einen vorhandenen Key übernimmst du mit `docker compose run --rm -T blobfish key import < master.key`. Ein vorhandener Key wird nie überschrieben.
@@ -87,7 +110,7 @@ Alternativen:
 - `BLOBFISH_KEY_MODE=passphrase`: kein Key auf dem Server; nach jedem Neustart muss die Passphrase in der GUI eingegeben werden.
 - Docker Secret statt Volume (Abschnitt `secrets` in der Compose-Datei): Die Host-Datei muss für root **im Container** lesbar sein. Unter SELinux, rootless Docker/userns-remap und Docker Desktop klappt das oft nicht; dann bleibt blobfish gesperrt (siehe [operations.md](operations.md#fehlersuche)).
 
-**Konfiguration** in `deploy/docker-compose.yml` anpassen:
+**Konfiguration** in der `docker-compose.yml` anpassen:
 - `TZ`: Zeitzone für die Zeitpläne
 - `BLOBFISH_TLS_SANS`: Hostname/IP, unter dem die GUI erreichbar ist (für das selbstsignierte Zertifikat)
 - `ports`: ggf. auf eine Admin-IP binden, z. B. `"10.0.0.20:8443:8443"`

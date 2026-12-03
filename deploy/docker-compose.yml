@@ -1,10 +1,16 @@
-# Production example. Before the first start create the master key (once):
+# Production example using the published release image (BLOBFISH_VERSION selects the version;
+# the docker-compose.yml in the release assets is already pinned to its release).
+# To build the image yourself instead: docker compose build
+# Before the first start create the master key (once):
 #   docker compose run --rm blobfish key init                 # new key – store the printed key in your password manager
 #   docker compose run --rm -T blobfish key import < master.key   # or: take over an existing key
 # The key lives in the volume "blobfish-key" (root-only); it protects the stored S3 credentials.
+# Fixed project name: volumes are always blobfish_blobfish-data / blobfish_blobfish-key,
+# independent of the directory this file lives in (important for updates).
+name: blobfish
 services:
   blobfish:
-    image: blobfish:latest
+    image: ghcr.io/horizon-labs-hlabs/blobfish:${BLOBFISH_VERSION:-latest}
     build:
       context: ..
     container_name: blobfish

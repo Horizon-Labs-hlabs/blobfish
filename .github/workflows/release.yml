@@ -1,0 +1,165 @@
+name: release
+# Pushing a SemVer tag (vMAJOR.MINOR.PATCH, optionally -rc.N) builds and publishes a release:
+#   git tag -a v0.1.0 -m "blobfish v0.1.0" && git push origin v0.1.0
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Full CI (unit, S3 integration, GUI journey incl. NFS, disaster recovery, Trivy) must pass first.
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create the GitHub release
+      packages: write        # push to ghcr.io
+      id-token: write        # keyless cosign signing + provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0       # tags/history for the changelog
+
+      - name: Version and image name
+        id: v
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          prerelease=false
+          case "$tag" in *-*) prerelease=true ;; esac
+          {
+            echo "tag=${tag}"
+            echo "version=${tag#v}"
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"   # registry names must be lowercase
+            echo "prerelease=${prerelease}"
+          } >> "$GITHUB_OUTPUT"
+          # tag must point to a commit on master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::Tag $tag is not on master"; exit 1; }
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.v.outputs.image }}
+          flavor: latest=auto        # "latest" only for stable releases
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=blobfish
+            org.opencontainers.image.description=Encrypted, deduplicated S3 backup & restore with web GUI
+            org.opencontainers.image.vendor=Horizon Labs
+            org.opencontainers.image.url=https://hlabs.biz
+
+      # Vulnerability gate on the exact release build (amd64) before anything is published.
+      - name: Build for scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: blobfish:scan
+          build-args: VERSION=${{ steps.v.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Trivy scan (fail on fixable HIGH/CRITICAL)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed blobfish:scan
+
+      - name: Build and push multi-arch image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.v.outputs.tag }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Sign image (cosign, keyless via GitHub OIDC)
+        uses: sigstore/cosign-installer@v3
+      - run: cosign sign --yes "${{ steps.v.outputs.image }}@${{ steps.build.outputs.digest }}"
+
+      - name: Build provenance attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.v.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Release assets
+        env:
+          IMAGE: ${{ steps.v.outputs.image }}
+          VERSION: ${{ steps.v.outputs.version }}
+          TAG: ${{ steps.v.outputs.tag }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p dist
+          # docker-compose.yml pinned to this release (no local build needed)
+          sed -e "s|\${BLOBFISH_VERSION:-latest}|${VERSION}|" -e '/^    build:$/,/^      context: \.\.$/d' -e '/To build the image yourself instead:/d' deploy/docker-compose.yml > dist/docker-compose.yml
+          grep -q "image: ${IMAGE}:${VERSION}" dist/docker-compose.yml || { echo "::error::compose pinning failed"; exit 1; }
+          # deployment bundle: compose file + documentation
+          mkdir -p "bundle/blobfish-${TAG}/docs"
+          cp dist/docker-compose.yml README.md SECURITY.md "bundle/blobfish-${TAG}/"
+          cp docs/*.md "bundle/blobfish-${TAG}/docs/"
+          tar -C bundle -czf "dist/blobfish-${TAG}-deploy.tar.gz" "blobfish-${TAG}"
+          # SBOM (software bill of materials) of the release build; BuildKit additionally
+          # attaches SBOM + provenance attestations to the image in the registry.
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:latest blobfish:scan -o spdx-json > "dist/blobfish-${TAG}.sbom.spdx.json"
+          (cd dist && sha256sum -- * > SHA256SUMS)
+
+          prev=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          range="${prev:+${prev}..}${TAG}"
+          {
+            echo "## blobfish ${TAG}"
+            echo
+            echo "### Image"
+            echo '```'
+            echo "docker pull ${IMAGE}:${VERSION}"
+            echo '```'
+            echo "Digest: \`${DIGEST}\` · Plattformen: linux/amd64, linux/arm64"
+            echo
+            echo "### Installation / Update"
+            echo "\`docker-compose.yml\` aus den Assets verwenden (auf ${VERSION} gepinnt) bzw. im Deploy-Bundle; Anleitung: docs/deployment.md, Updates: docs/operations.md."
+            echo
+            echo "### Signatur prüfen"
+            echo '```'
+            echo "cosign verify ${IMAGE}:${VERSION} \\"
+            echo "  --certificate-identity-regexp '^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo "gh attestation verify oci://${IMAGE}:${VERSION} --repo ${GITHUB_REPOSITORY}"
+            echo '```'
+            echo
+            echo "### Änderungen${prev:+ seit ${prev}}"
+            git log --no-merges --pretty='- %s (%h)' "${range}"
+          } > notes.md
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          flags=""
+          [ "${{ steps.v.outputs.prerelease }}" = "true" ] && flags="--prerelease"
+          gh release create "$TAG" dist/* --verify-tag --title "blobfish $TAG" --notes-file notes.md $flags

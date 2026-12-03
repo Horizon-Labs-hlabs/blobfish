@@ -29,8 +29,8 @@ Ein Produkt von <a href="https://hlabs.biz">Horizon Labs</a></p>
 Kurzfassung; die ausführliche Anleitung inklusive NFS-Export und S3-Rechten steht in [docs/deployment.md](docs/deployment.md).
 
 ```bash
-docker build -t blobfish:latest .
-cd deploy
+# Deploy-Bundle des aktuellen Releases (GitHub → Releases) entpacken, dann:
+docker compose pull
 docker compose run --rm blobfish key init   # Master-Key erzeugen – ausgegebenen Key im Passwort-Manager ablegen!
 docker compose up -d
 docker compose logs blobfish | grep -E "setup token|cert_sha256"
@@ -146,6 +146,14 @@ cd test/e2e && docker compose -f docker-compose.app.yml -f docker-compose.gui.ym
 ```
 
 Aufräumen: `docker compose -f docker-compose.app.yml -f docker-compose.nfs.yml down -v`. Abkürzungen für alle Schritte stehen im `Makefile`.
+
+## Releases
+
+Releases entstehen automatisch, sobald ein SemVer-Tag gepusht wird:
+```bash
+git tag -a v0.2.0 -m "blobfish v0.2.0" && git push origin v0.2.0
+```
+Der Workflow [.github/workflows/release.yml](.github/workflows/release.yml) führt zuerst die komplette CI aus (Unit-, Integrations-, GUI- und Disaster-Recovery-Tests). Danach baut er das Multi-Arch-Image (amd64/arm64), prüft es mit Trivy und veröffentlicht es unter `ghcr.io/horizon-labs-hlabs/blobfish` mit den Tags `X.Y.Z`, `X.Y` und `latest`. Das Image wird mit cosign signiert und mit einer Build-Provenance-Attestierung versehen. Zum GitHub Release gehören Release Notes, das Deploy-Bundle, eine gepinnte `docker-compose.yml`, die SBOM und `SHA256SUMS`. Tags wie `v0.2.0-rc.1` werden als Pre-Release ohne `latest` veröffentlicht. Versionierung nach [SemVer](https://semver.org/lang/de/); vor 1.0 können Minor-Versionen Breaking Changes enthalten (stehen in den Release Notes).
 
 
 ---

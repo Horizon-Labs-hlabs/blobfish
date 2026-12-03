@@ -1,7 +1,9 @@
 name: ci
 on:
   push:
+    branches: ["**"]       # tags are handled by release.yml (which calls this workflow first)
   pull_request:
+  workflow_call:           # release.yml: no release without a green test run
   schedule:
     - cron: "0 5 * * *"   # daily: new CVEs in dependencies / base image
 permissions:

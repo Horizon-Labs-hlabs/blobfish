@@ -1,13 +1,17 @@
 # syntax=docker/dockerfile:1
 # Base images are pinned by digest (multi-arch index); Renovate/Dependabot keep them current.
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+# The Go stage always runs on the build host and cross-compiles for the target platform
+# (fast multi-arch builds without QEMU emulation of the compiler).
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-mod=readonly
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY . .
 ARG VERSION=dev
-RUN go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/blobfish ./cmd/blobfish
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/blobfish ./cmd/blobfish
 
 # Extract only the NFS client helper: the nfs-utils package pulls in python3, rpcbind and
 # server daemons which are neither needed nor wanted in the runtime image.
