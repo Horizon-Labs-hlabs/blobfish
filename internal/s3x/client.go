@@ -89,10 +89,12 @@ func NewClient(c Conn) (*s3.Client, error) {
 		tlsCfg.InsecureSkipVerify = true //nolint:gosec // explicit, per-connection opt-in shown as warning in the GUI
 	}
 	tr := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-		TLSClientConfig:       tlsCfg,
-		ForceAttemptHTTP2:     true,
+		Proxy:           http.ProxyFromEnvironment,
+		DialContext:     (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSClientConfig: tlsCfg,
+		// HTTP/1.1: one request per connection. With HTTP/2 many parallel GETs share one
+		// TCP connection, and a proxy resetting it (or cancelling streams) breaks all of them.
+		ForceAttemptHTTP2:     false,
 		MaxIdleConns:          256,
 		MaxIdleConnsPerHost:   128,
 		IdleConnTimeout:       90 * time.Second,

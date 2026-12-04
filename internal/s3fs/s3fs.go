@@ -35,7 +35,9 @@ type Stats struct {
 	Bytes      atomic.Int64 // sum of listed object sizes
 	Dirs       atomic.Int64
 	Excluded   atomic.Int64
-	MetaErrors atomic.Int64 // objects whose metadata (HEAD/tagging) could not be read
+	MetaErrors atomic.Int64 // objects whose metadata (HEAD/tags) could not be read
+	Changed    atomic.Int64 // objects replaced between listing and reading (HTTP 412)
+	Resumed    atomic.Int64 // interrupted transfers resumed at the last byte read
 }
 
 // Options configure the S3 source tree.
@@ -468,13 +470,26 @@ func simpleETag(etag string) (string, bool) {
 }
 
 type reader struct {
-	ctx  context.Context
-	f    *file
-	body io.ReadCloser
-	pos  int64
-	md5  hash.Hash // non-nil only while reading sequentially from offset 0
-	md5x string
+	ctx      context.Context
+	f        *file
+	body     io.ReadCloser
+	pos      int64
+	md5      hash.Hash // non-nil only while reading sequentially from offset 0
+	md5x     string
+	failures int // consecutive interrupted transfers without progress
 }
+
+// Interrupted transfers (connection reset, HTTP/2 stream cancelled by a proxy, …) are
+// resumed with a ranged GET from the last byte received. If-Match pins the object
+// version, so the resumed bytes belong to the same object; the MD5 check over the whole
+// stream still applies.
+const (
+	maxResume     = 8
+	resumeBackoff = time.Second
+)
+
+// ErrChanged indicates the object was replaced or deleted between listing and reading.
+var ErrChanged = errors.New("object changed after it was listed")
 
 // ErrSizeMismatch indicates the object changed while it was being read.
 var ErrSizeMismatch = errors.New("object size differs from listing (object modified during backup?)")
@@ -492,6 +507,11 @@ func (r *reader) open() error {
 	o.Logf("debug", fmt.Sprintf("GET %q (offset %d)", r.f.meta.Key, r.pos))
 	out, err := o.Client.GetObject(r.ctx, in)
 	if err != nil {
+		var re interface{ HTTPStatusCode() int }
+		if errors.As(err, &re) && re.HTTPStatusCode() == http.StatusPreconditionFailed {
+			o.Stats.Changed.Add(1)
+			return fmt.Errorf("%q: %w (written to concurrently, e.g. by an application using the bucket) – not part of this snapshot, the next run backs it up: %w", r.f.meta.Key, ErrChanged, err)
+		}
 		return fmt.Errorf("GET %q: %w", r.f.meta.Key, err)
 	}
 	r.body = out.Body
@@ -526,6 +546,24 @@ func (r *reader) Read(p []byte) (int, error) {
 		}
 		r.pos += int64(n)
 		r.f.o.Stats.BytesRead.Add(int64(n))
+		r.failures = 0
+	}
+	if err != nil && !errors.Is(err, io.EOF) && r.ctx.Err() == nil && r.failures < maxResume {
+		// transfer interrupted: resume at r.pos on the next Read
+		r.failures++
+		r.f.o.Stats.Resumed.Add(1)
+		r.f.o.Logf("debug", fmt.Sprintf("GET %q interrupted at byte %d (%v), resuming (%d/%d)", r.f.meta.Key, r.pos, err, r.failures, maxResume))
+		r.body.Close()
+		r.body = nil
+		select {
+		case <-time.After(resumeBackoff * time.Duration(1<<(r.failures-1))):
+		case <-r.ctx.Done():
+			return n, r.ctx.Err()
+		}
+		if n > 0 {
+			return n, nil
+		}
+		return r.Read(p)
 	}
 	if errors.Is(err, io.EOF) {
 		if r.pos != r.f.meta.Size {

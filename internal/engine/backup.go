@@ -102,6 +102,8 @@ type BackupResult struct {
 	Stored          int64  `json:"stored"`      // objects actually stored in the snapshot
 	Missing         int64  `json:"missing"`     // listed but not stored (unreadable)
 	MetaErrors      int64  `json:"metaErrors"`  // stored, but S3 metadata (HEAD/tags) unreadable
+	Changed         int64  `json:"changed"`     // replaced between listing and reading (not stored)
+	Resumed         int64  `json:"resumed"`     // interrupted transfers resumed
 	PrevObjects     int64  `json:"prevObjects"` // objects in the last trusted snapshot
 	ShrinkGuard     bool   `json:"shrinkGuard"` // retention suspended because the source shrank
 	ShrinkReason    string `json:"shrinkReason,omitempty"`
@@ -200,7 +202,7 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 	}
 
 	var man *snapshot.Manifest
-	err = repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "blobfish-backup"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+	err = repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "blobfish-backup", OnUpload: func(n int64) { prog.UploadedBytes.Add(n) }}, func(ctx context.Context, w repo.RepositoryWriter) error {
 		pol := sourcePolicy(p)
 		if err := policy.SetPolicy(ctx, w, si, pol); err != nil {
 			return fmt.Errorf("set policy: %w", err)
@@ -274,8 +276,16 @@ func Backup(ctx context.Context, rep repo.Repository, p BackupParams, prog *Prog
 	}
 	// counts exclude blobfish's per-directory metadata files
 	res.Files, res.Dirs, res.TotalBytes = stats.Objects.Load(), stats.Dirs.Load(), stats.Bytes.Load()
+	res.Changed, res.Resumed = stats.Changed.Load(), stats.Resumed.Load()
 	if res.Missing > 0 {
-		log("error", fmt.Sprintf("snapshot incomplete: %d of %d listed objects could not be stored (see errors above)", res.Missing, res.Files))
+		detail := ""
+		if res.Changed > 0 {
+			detail = fmt.Sprintf("; %d of them were changed in the bucket while the backup ran and are backed up by the next run", res.Changed)
+		}
+		log("error", fmt.Sprintf("snapshot incomplete: %d of %d listed objects could not be stored (see errors above)%s", res.Missing, res.Files, detail))
+	}
+	if res.Resumed > 0 {
+		log("info", fmt.Sprintf("%d interrupted S3 transfer(s) were resumed", res.Resumed))
 	}
 	res.HashedFiles, res.HashedBytes = man.Stats.NonCachedFiles, prog.HashedBytes.Load()
 	res.CachedFiles, res.CachedBytes = man.Stats.CachedFiles, prog.CachedBytes.Load()

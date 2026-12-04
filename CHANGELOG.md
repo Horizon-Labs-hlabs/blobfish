@@ -6,6 +6,19 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.6] – 2026-12-04
+
+### Fixed
+- Interrupted S3 transfers (connection reset, HTTP/2 stream cancelled by a load balancer) are
+  resumed from the last byte received (ranged GET pinned with If-Match, MD5 still verified over
+  the whole object) instead of leaving the object out of the snapshot.
+- S3 connections use HTTP/1.1: with HTTP/2 one reset connection broke many parallel transfers.
+- "New data written to repository" was always 0 B (kopia's upload counter was not wired).
+
+### Changed
+- Objects changed in the bucket while a backup runs (HTTP 412) are reported as such, counted
+  separately and explained on the run page; they are backed up by the next run.
+
 ## [0.1.5] – 2026-12-03
 
 ### Added
@@ -78,7 +91,8 @@ First public release.
   optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
 - Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.2...v0.1.3
