@@ -6,6 +6,13 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- Built with Go 1.27.5, which fixes six denial-of-service and connection-pooling vulnerabilities in the standard
+  library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052).
+- `golang.org/x/net` 0.64.0 (GO-2026-7051, GO-2026-7052).
+- CI and release: GitHub Actions are pinned to commit hashes, Trivy, Syft and govulncheck to fixed versions. Trivy and
+  Syft scan an exported image archive and no longer get the Docker socket.
+
 ## [0.1.6] – 2026-12-04
 
 ### Fixed

@@ -2,8 +2,9 @@
 version: 2
 updates:
   - package-ecosystem: gomod
-    directory: /
+    directories: [/, /test/e2e/screenshots]
     schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }   # security updates are not delayed
     open-pull-requests-limit: 10
     groups:
       aws-sdk:
@@ -14,11 +15,18 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }   # security updates are not delayed
     labels: [dependencies]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }   # security updates are not delayed
     groups:
       actions:
         patterns: ["*"]
+    labels: [dependencies]
+  - package-ecosystem: docker-compose
+    directory: /test/e2e
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
     labels: [dependencies]

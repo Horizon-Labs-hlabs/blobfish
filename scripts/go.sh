@@ -8,4 +8,4 @@ exec docker run --rm \
   -v blobfish-gomod:/go/pkg/mod \
   -v blobfish-gocache:/root/.cache/go-build \
   -e CGO_ENABLED=0 -e GOFLAGS="${GOFLAGS:-}" \
-  golang:1.27-alpine go "$@"
+  golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 go "$@"

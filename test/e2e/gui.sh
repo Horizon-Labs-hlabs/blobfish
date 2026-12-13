@@ -45,8 +45,8 @@ if [ "$NFS" = 1 ]; then
 fi
 
 GO="docker run --rm --network e2e_default -v $ROOT:/src -w /src -v blobfish-gomod:/go/pkg/mod -v blobfish-gocache:/root/.cache/go-build -e CGO_ENABLED=0"
-$GO -e S3_ENDPOINT=http://s3:8333 golang:1.27-alpine go run ./test/e2e/seed
+$GO -e S3_ENDPOINT=http://s3:8333 golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 go run ./test/e2e/seed
 TOKEN=$($DC logs blobfish | grep -o 'setup token: [0-9a-f]*' | tail -1 | cut -d' ' -f3)
 PW=$(grep password data/gui-test-credentials.txt | cut -d= -f2)
 # shellcheck disable=SC2086
-$GO -e BF_TOKEN="$TOKEN" -e BF_PASSWORD="$PW" $NFS_ENV golang:1.27-alpine go run ./test/e2e/guiflow
+$GO -e BF_TOKEN="$TOKEN" -e BF_PASSWORD="$PW" $NFS_ENV golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 go run ./test/e2e/guiflow
