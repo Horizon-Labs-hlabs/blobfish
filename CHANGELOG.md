@@ -6,6 +6,23 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.8] – 2026-12-13
+
+> Back up `/data` before updating: the database schema changes, and older versions cannot open the updated database.
+
+### Added
+- Jobs can be cloned from the job list and the job page. The new-job form opens prefilled; nothing is stored until it
+  is saved, and the new job gets its own snapshots.
+
+### Changed
+- Clearer job overview: source and retention are shown below the job name, long names wrap at word boundaries, schedule and next
+  run share a column, and on narrow screens each job becomes a block.
+
+### Fixed
+- A new job could get the ID of a previously deleted job. With the same source it took over the kept snapshots of the
+  deleted job and applied its own retention rules to them. Job IDs are no longer reused (database schema 3).
+- The job overview left out hourly retention rules; unused rules are no longer listed as "0".
+
 ## [0.1.7] – 2026-12-13
 
 ### Security
@@ -101,7 +118,8 @@ First public release.
   optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
 - Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.4...v0.1.5
