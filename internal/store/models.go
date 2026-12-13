@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -483,13 +484,25 @@ func (s *Store) SaveJob(ctx context.Context, j *Job) error {
 	args := []any{j.Name, j.BucketID, j.RepositoryID, j.Prefix, j.Includes, j.Excludes, j.Schedule, b2i(j.Enabled),
 		j.KeepLatest, j.KeepHourly, j.KeepDaily, j.KeepWeekly, j.KeepMonthly, j.KeepAnnual, j.Compression, j.Parallelism, b2i(j.BackupTags), timePtrToNull(j.NextRun), j.ShrinkGuard}
 	if j.ID == 0 {
-		r, err := s.DB.ExecContext(ctx, `INSERT INTO jobs(name, bucket_id, repository_id, prefix, includes, excludes, schedule, enabled, keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, compression, parallelism, backup_tags, next_run, shrink_guard_pct, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			append(args, time.Now().Unix())...)
+		tx, err := s.DB.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
-		j.ID, err = r.LastInsertId()
-		return err
+		defer tx.Rollback() //nolint:errcheck // no-op after commit
+		var id int64
+		// never reuse the id of a deleted job: its snapshots are still filed under it
+		if err := tx.QueryRowContext(ctx, `UPDATE job_seq SET last = max(last, (SELECT coalesce(max(id), 0) FROM jobs)) + 1 RETURNING last`).Scan(&id); err != nil {
+			return fmt.Errorf("allocate job id: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(name, bucket_id, repository_id, prefix, includes, excludes, schedule, enabled, keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, compression, parallelism, backup_tags, next_run, shrink_guard_pct, created_at, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			append(args, time.Now().Unix(), id)...); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		j.ID = id
+		return nil
 	}
 	_, err := s.DB.ExecContext(ctx, `UPDATE jobs SET name=?, bucket_id=?, repository_id=?, prefix=?, includes=?, excludes=?, schedule=?, enabled=?, keep_latest=?, keep_hourly=?, keep_daily=?, keep_weekly=?, keep_monthly=?, keep_annual=?, compression=?, parallelism=?, backup_tags=?, next_run=?, shrink_guard_pct=? WHERE id=?`,
 		append(args, j.ID)...)

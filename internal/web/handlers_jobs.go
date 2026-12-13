@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Horizon-Labs-hlabs/blobfish/internal/app"
 	"github.com/Horizon-Labs-hlabs/blobfish/internal/engine"
@@ -84,6 +85,7 @@ func (s *Server) jobList(w http.ResponseWriter, r *http.Request) {
 type jobForm struct {
 	ProtectDays   int
 	ShrinkPending bool
+	ClonedFrom    string // name of the original when the form is prefilled from another job
 	J             *store.Job
 	Buckets       []*store.Bucket
 	Repos         []*store.Repository
@@ -95,7 +97,8 @@ func (s *Server) jobFormData(r *http.Request, j *store.Job) *jobForm {
 	all, _ := s.A.Store.ListBuckets(ctx, 0)
 	var src []*store.Bucket
 	for _, b := range all {
-		if b.UseSource || b.ID == j.BucketID {
+		// an existing job keeps its bucket even if it is no longer released as a source; new jobs (and clones) cannot use it
+		if b.UseSource || (j.ID > 0 && b.ID == j.BucketID) {
 			src = append(src, b)
 		}
 	}
@@ -125,6 +128,70 @@ func (s *Server) jobEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "job", &Page{Title: "Backup-Job " + j.Name, Nav: "jobs", Data: s.jobFormData(r, j)})
+}
+
+// jobClone opens the form for a new job prefilled with the settings of an existing one.
+// Nothing is stored until the form is submitted.
+func (s *Server) jobClone(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	src, err := s.A.Store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	jobs, err := s.A.Store.ListJobs(r.Context())
+	if err != nil {
+		s.fail(w, r, err, "/jobs")
+		return
+	}
+	taken := map[string]bool{}
+	for _, o := range jobs {
+		taken[o.Name] = true
+	}
+	j := *src
+	j.ID, j.NextRun, j.CreatedAt = 0, nil, time.Time{}
+	j.Name = cloneName(src.Name, taken)
+	f := s.jobFormData(r, &j)
+	f.ClonedFrom = src.Name
+	s.render(w, r, "job", &Page{Title: "Job klonen", Nav: "jobs", Data: f})
+}
+
+const maxJobName = 100 // bytes
+
+// cloneName returns "<name> (Kopie)", "<name> (Kopie 2)", … – the first one not taken, within maxJobName.
+func cloneName(name string, taken map[string]bool) string {
+	for n := 1; ; n++ {
+		suffix := " (Kopie)"
+		if n > 1 {
+			suffix = fmt.Sprintf(" (Kopie %d)", n)
+		}
+		base := name
+		for len(base)+len(suffix) > maxJobName {
+			_, size := utf8.DecodeLastRuneInString(base)
+			base = base[:len(base)-size]
+		}
+		if c := strings.TrimSpace(base) + suffix; !taken[c] {
+			return c
+		}
+	}
+}
+
+// retentionParts lists the active retention rules of a job ("10 letzte", "7 täglich"); unused rules are left out.
+func retentionParts(j *store.Job) []string {
+	var out []string
+	for _, r := range []struct {
+		n    int
+		text string
+	}{{j.KeepLatest, "letzte"}, {j.KeepHourly, "stündlich"}, {j.KeepDaily, "täglich"}, {j.KeepWeekly, "wöchentlich"}, {j.KeepMonthly, "monatlich"}, {j.KeepAnnual, "jährlich"}} {
+		if r.n > 0 {
+			out = append(out, strconv.Itoa(r.n)+" "+r.text)
+		}
+	}
+	return out
 }
 
 var compressions = map[string]bool{"zstd": true, "zstd-fastest": true, "zstd-better-compression": true, "s2-default": true, "none": true}
@@ -164,7 +231,7 @@ func (s *Server) jobSave(w http.ResponseWriter, r *http.Request) {
 	j.ShrinkGuard = formInt(r, "shrink_guard", 50)
 
 	errs := map[string]string{}
-	if j.Name == "" || len(j.Name) > 100 {
+	if j.Name == "" || len(j.Name) > maxJobName {
 		errs["name"] = "Name erforderlich"
 	}
 	if b, err := s.A.Store.GetBucket(ctx, j.BucketID); err != nil || (!b.UseSource && b.ID != oldBucket) {

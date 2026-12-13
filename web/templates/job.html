@@ -1,7 +1,9 @@
 {{define "content"}}
 {{$d := .Data}}{{$j := $d.J}}
 <div class="row"><h1>{{if $j.ID}}Backup-Job „{{$j.Name}}“{{else}}Neuer Backup-Job{{end}}</h1>
-{{if $j.ID}}<form method="post" action="/jobs/{{$j.ID}}/run">{{template "csrf" .CSRF}}<button class="btn primary">Jetzt sichern</button></form>{{end}}</div>
+{{if $j.ID}}<div class="row-actions"><a class="btn" href="/jobs/{{$j.ID}}/clone">Klonen</a>
+<form method="post" action="/jobs/{{$j.ID}}/run">{{template "csrf" .CSRF}}<button class="btn primary">Jetzt sichern</button></form></div>{{end}}</div>
+{{with $d.ClonedFrom}}<div class="flash ok">Kopie von „{{.}}“: Alle Einstellungen sind übernommen, aber noch nicht gespeichert. Passe Name und Quelle an. Der neue Job beginnt mit einem eigenen ersten Voll-Lauf und eigenen Snapshots.</div>{{end}}
 {{if $d.ShrinkPending}}
 <section class="card alert">
   <h2>⚠ Schrumpf-Schutz ausgelöst: Aufbewahrung ausgesetzt</h2>

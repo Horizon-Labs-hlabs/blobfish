@@ -190,6 +190,28 @@ func main() {
 	jobID := idFrom(p, "/jobs/")
 	step("Backup-Job mit Zeitplan & Retention angelegt")
 
+	// clone: prefilled form, nothing stored until it is submitted
+	h, _ = get("/jobs/" + jobID + "/clone")
+	must(h, `value="produktion-nightly (Kopie)"`, "clone name")
+	must(h, `action="/jobs"`, "clone creates a new job")
+	must(h, "**/*.tmp", "clone takes over the settings")
+	if h, _ = get("/jobs"); strings.Contains(h, "(Kopie)") {
+		fail("opening the clone form must not store a job")
+	}
+	h, p = post("/jobs", url.Values{"name": {"produktion-nightly (Kopie)"}, "bucket_id": {bucketID[1]}, "repository_id": {repoID}, "schedule": {""},
+		"keep_latest": {"5"}, "compression": {"zstd"}, "parallelism": {"8"}}, tok)
+	must(h, "Job gespeichert", "clone save")
+	cloneID := idFrom(p, "/jobs/")
+	if cloneID == jobID {
+		fail("clone overwrote the original job")
+	}
+	h, _ = get("/jobs")
+	must(h, "5 letzte", "retention in job list")
+	must(h, "(Kopie)", "clone in job list")
+	h, _ = post("/jobs/"+cloneID+"/delete", url.Values{}, tok)
+	must(h, "Job gelöscht", "clone delete")
+	step("Job geklont, Original unverändert")
+
 	// run backup twice
 	_, runPath := post("/jobs/"+jobID+"/run", url.Values{}, tok)
 	h = waitRun(runPath)

@@ -2,6 +2,11 @@
 
 {{define "status"}}<span class="badge {{statusClass .}}">{{statusText .}}</span>{{end}}
 
+{{define "jobcell"}}<a class="job-name" href="/jobs/{{.J.ID}}">{{.J.Name}}</a>{{if not .J.Enabled}} <span class="badge muted">inaktiv</span>{{end}}
+<span class="sub">{{with .Bucket}}{{.ConnName}}: {{end}}<code>{{with .Bucket}}{{.Name}}/{{end}}{{.J.Prefix}}</code></span>{{end}}
+
+{{define "joblast"}}{{if .Running}}<span class="badge run">läuft</span>{{else}}{{with .Last}}<a href="/runs/{{.ID}}">{{template "status" .Status}}</a>{{if .FinishedAt}}<span class="sub">{{timeShort .FinishedAt}}</span>{{end}}{{else}}<span class="muted">–</span>{{end}}{{end}}{{end}}
+
 {{define "runrows"}}
 <table class="table">
   <thead><tr><th>#</th><th>Art</th><th>Titel</th><th>Status</th><th>Ausgelöst</th><th>Start</th><th>Dauer</th></tr></thead>

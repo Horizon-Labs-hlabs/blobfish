@@ -34,19 +34,18 @@
 
 <section class="card">
   <div class="row"><h2>Backup-Jobs</h2><a class="btn small" href="/jobs/new">+ Job</a></div>
-  <table class="table">
-    <thead><tr><th>Job</th><th>Quelle</th><th>Repository</th><th>Letzter Lauf</th><th>Nächster Lauf</th><th></th></tr></thead>
+  <table class="table jobs">
+    <thead><tr><th>Job</th><th>Repository</th><th>Letzter Lauf</th><th>Nächster Lauf</th><th></th></tr></thead>
     <tbody>
     {{range $d.Jobs}}
       <tr>
-        <td><a href="/jobs/{{.J.ID}}">{{.J.Name}}</a>{{if not .J.Enabled}} <span class="badge muted">inaktiv</span>{{end}}</td>
-        <td>{{with .Bucket}}{{.ConnName}}: <code>{{.Name}}/{{end}}{{.J.Prefix}}</code></td>
-        <td>{{with .Repo}}{{.Name}}{{end}}</td>
-        <td>{{if .Running}}<span class="badge run">läuft</span>{{else}}{{with .Last}}{{template "status" .Status}} <span class="muted small">{{time .FinishedAt}}</span>{{else}}<span class="muted">–</span>{{end}}{{end}}</td>
-        <td>{{time .J.NextRun}}</td>
-        <td><form method="post" action="/jobs/{{.J.ID}}/run">{{template "csrf" $.CSRF}}<button class="btn small" {{if .Running}}disabled{{end}}>Jetzt sichern</button></form></td>
+        <td class="job-cell">{{template "jobcell" .}}</td>
+        <td data-label="Repository">{{with .Repo}}{{.Name}}{{end}}</td>
+        <td data-label="Letzter Lauf" class="nowrap">{{template "joblast" .}}</td>
+        <td data-label="Nächster Lauf" class="nowrap">{{timeShort .J.NextRun}}</td>
+        <td class="row-end"><form method="post" action="/jobs/{{.J.ID}}/run">{{template "csrf" $.CSRF}}<button class="btn small" {{if .Running}}disabled{{end}}>Jetzt sichern</button></form></td>
       </tr>
-    {{else}}<tr><td colspan="6" class="muted">Keine Jobs.</td></tr>{{end}}
+    {{else}}<tr><td colspan="5" class="muted">Keine Jobs.</td></tr>{{end}}
     </tbody>
   </table>
 </section>

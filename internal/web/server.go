@@ -89,8 +89,15 @@ var funcs = template.FuncMap{
 		}
 		return "–"
 	},
-	"dur":  func(d time.Duration) string { return d.String() },
-	"secs": func(n int64) string { return (time.Duration(n) * time.Second).String() },
+	"timeShort": func(t *time.Time) string {
+		if t == nil || t.IsZero() {
+			return "–"
+		}
+		return t.Local().Format("02.01.2006 15:04")
+	},
+	"retention": retentionParts,
+	"dur":       func(d time.Duration) string { return d.String() },
+	"secs":      func(n int64) string { return (time.Duration(n) * time.Second).String() },
 	"statusClass": func(s string) string {
 		switch s {
 		case store.RunSuccess:
@@ -388,6 +395,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /jobs/new", s.jobNew)
 	mux.HandleFunc("POST /jobs", s.jobSave)
 	mux.HandleFunc("GET /jobs/{id}", s.jobEdit)
+	mux.HandleFunc("GET /jobs/{id}/clone", s.jobClone)
 	mux.HandleFunc("POST /jobs/{id}", s.jobSave)
 	mux.HandleFunc("POST /jobs/{id}/run", s.jobRun)
 	mux.HandleFunc("POST /jobs/{id}/delete", s.jobDelete)

@@ -171,6 +171,11 @@ CREATE TABLE audit_log (
 `,
 	// v2: shrink guard per job
 	`ALTER TABLE jobs ADD COLUMN shrink_guard_pct INTEGER NOT NULL DEFAULT 50;`,
+	// v3: job ids are never reused. Snapshots are keyed by job id, so a new job with the id of a deleted one would
+	// adopt its snapshots and expire them. Ids were handed out as max+1 so far, hence the number of jobs ever created
+	// is an upper bound for ids used by jobs that are already deleted.
+	`CREATE TABLE job_seq (last INTEGER NOT NULL);
+INSERT INTO job_seq(last) SELECT max((SELECT coalesce(max(id), 0) FROM jobs), (SELECT count(*) FROM audit_log WHERE action = 'job_created'));`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
