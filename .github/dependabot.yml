@@ -11,6 +11,11 @@ updates:
         patterns: ["github.com/aws/*"]
       golang-x:
         patterns: ["golang.org/x/*"]
+    # Only used by the manual screenshot tool, which CI does not build; newer versions need a rewrite of it.
+    # update-types limits this to version updates: security updates are still proposed.
+    ignore:
+      - dependency-name: "github.com/chromedp/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
     labels: [dependencies]
   - package-ecosystem: docker
     directory: /
