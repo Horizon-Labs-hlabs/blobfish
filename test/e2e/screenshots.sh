@@ -23,11 +23,11 @@ SNAP=$(c $B/snapshots/1 | grep -o '/snapshots/1/s/[0-9a-f]*' | head -1 | sed 's#
 echo "snapshot: ${SNAP:-<none>}"
 [ -n "$SNAP" ] || { echo "FAIL: no snapshot id found"; exit 1; }
 
-docker run -d --rm --name bf-chrome --network e2e_default chromedp/headless-shell:latest --ignore-certificate-errors --lang=de-DE >/dev/null
+docker run -d --rm --name bf-chrome --network e2e_default chromedp/headless-shell@sha256:d37e2e4618c3c2616e71c17a22df2689c5c22ce526972fb759b60d009251832b --ignore-certificate-errors --lang=de-DE >/dev/null
 sleep 3
 CIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' bf-chrome)
 mkdir -p "$ROOT/docs/assets/screenshots"
 docker run --rm --network e2e_default -v "$ROOT/test/e2e/screenshots":/w -w /w -v blobfish-gomod:/go/pkg/mod -v blobfish-gocache:/root/.cache/go-build \
   -v "$ROOT/docs/assets/screenshots":/out -v "$ROOT/web/static":/assets:ro -e CGO_ENABLED=0 \
-  -e CHROME_WS="ws://$CIP:9222/" -e SESSION="$SESSION" -e SNAP="$SNAP" golang:1.27-alpine go run .
+  -e CHROME_WS="ws://$CIP:9222/" -e SESSION="$SESSION" -e SNAP="$SNAP" golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 go run .
 mv "$ROOT/docs/assets/screenshots/social-preview.png" "$ROOT/docs/assets/social-preview.png"
