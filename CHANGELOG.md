@@ -6,10 +6,13 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.7] – 2026-12-13
+
 ### Security
 - Built with Go 1.27.5, which fixes six denial-of-service and connection-pooling vulnerabilities in the standard
   library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052).
 - `golang.org/x/net` 0.64.0 (GO-2026-7051, GO-2026-7052).
+- Base image Alpine 3.25; `smithy-go` 1.28.13.
 - CI and release: GitHub Actions are pinned to commit hashes, Trivy, Syft and govulncheck to fixed versions. Trivy and
   Syft scan an exported image archive and no longer get the Docker socket.
 
@@ -98,7 +101,8 @@ First public release.
   optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
 - Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.3...v0.1.4
