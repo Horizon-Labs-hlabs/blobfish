@@ -6,6 +6,11 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- CI and release workflows no longer keep the GitHub token in the checkout (`persist-credentials: false`).
+- Screenshot tool (development only, not part of the image): `gobwas/ws` 1.6.0 (GO-2026-7150, not reachable).
+  CI now also runs govulncheck on this module.
+
 ## [0.1.8] – 2026-12-13
 
 > Back up `/data` before updating: the database schema changes, and older versions cannot open the updated database.

@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false   # no job pushes; keep the token out of .git/config
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -20,7 +22,9 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+          cd test/e2e/screenshots && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...   # separate module
       - name: S3 integration tests (SeaweedFS)
         run: |
           docker volume create blobfish-gomod && docker volume create blobfish-gocache
@@ -31,6 +35,8 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false   # no job pushes; keep the token out of .git/config
       - run: docker build -t blobfish:dev --build-arg VERSION=${{ github.sha }} .
       - name: Load NFS kernel modules (NFS test server + client run on the host kernel)
         run: |
