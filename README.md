@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/blobfish-logo.png" alt="blobfish – Backup for S3" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/blobfish-logo-dark.png">
+    <img src="docs/assets/blobfish-logo.png" alt="blobfish – Backup for S3" width="520">
+  </picture>
 </p>
 
 <h3 align="center">Encrypted, deduplicated backups for S3 buckets — with folder-level restore.</h3>

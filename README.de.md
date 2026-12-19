@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/blobfish-logo.png" alt="blobfish – Backup for S3" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/blobfish-logo-dark.png">
+    <img src="docs/assets/blobfish-logo.png" alt="blobfish – Backup for S3" width="520">
+  </picture>
 </p>
 
 <h3 align="center">Verschlüsselte, deduplizierte Backups für S3-Buckets – mit Restore auf Ordner-Ebene.</h3>
@@ -133,7 +136,7 @@ Ausführliche Anleitung (NFS-Export, minimale S3-Rechte, TLS/Reverse Proxy, Här
 | Restore nach Jahren | offenes kopia-Format, Recovery-Kit, Konfigurationssicherung im Repository, getesteter Restore mit dem Standard-`kopia`-CLI |
 | Fehlerhafte S3-Verbindung beschädigt nichts | schreibt nie in Quellen; `If-Match`, Längen- und MD5-Prüfung; Schrumpf-Schutz gegen leere oder abgeschnittene Listen |
 | Schlüssel gehen nicht verloren | Recovery-Kit-Pflicht, Master-Key-Bestätigung, automatische Konfigurationssicherung |
-| Kein gleichzeitiges Löschen von Produktion *und* Backups | Quell-Zugangsdaten nur lesend, keine Löschfunktion in der GUI, Schutzfrist für junge Snapshots, Passwortpflicht für destruktive Aktionen; gegen Host-Kompromittierung: unveränderliche NAS-Snapshots ([Bedrohungsmodell](SECURITY.md)) |
+| Kein gleichzeitiges Löschen von Produktion *und* Backups | Quell-Zugangsdaten nur lesend, keine Löschfunktion in der GUI, Schutzfrist für junge Snapshots, Passwortpflicht für destruktive Aktionen; gegen Host-Kompromittierung: unveränderliche NAS-Snapshots ([Bedrohungsmodell](docs/security.de.md)) |
 
 Jedes Release muss Unit-Tests, S3-Integrationstests, einen kompletten GUI-Durchlauf (inkl. NFS) und
 einen automatisierten **Disaster-Recovery-Test** bestehen, der eine Instanz allein aus dem Repository
@@ -147,7 +150,7 @@ wiederherstellt.
 - **Least Privilege:** Die App läuft als UID 10001 ohne Capabilities; nur ein kleiner Mount-Helper ist root und akzeptiert ausschließlich validierte NFS-Mounts (`nosuid,nodev,noexec,hard` erzwungen); schreibgeschütztes Root-Dateisystem.
 - **Lieferkette:** wenige Abhängigkeiten, per Digest gepinnte Basis-Images, govulncheck und Trivy in der CI, mit cosign signierte Multi-Arch-Images mit SBOM und Build-Provenance.
 
-Details: [SECURITY.md](SECURITY.md). Sicherheitslücken bitte vertraulich über
+Details: [Sicherheitsmodell](docs/security.de.md). Sicherheitslücken bitte vertraulich über
 [GitHub Security Advisories](https://github.com/Horizon-Labs-hlabs/blobfish/security/advisories/new) melden.
 
 ## Kompatibilität
@@ -201,7 +204,8 @@ mit AppArmor `apparmor:unconfined`, siehe [`deploy/docker-compose.yml`](deploy/d
 | [docs/deployment.md](docs/deployment.md) | Voraussetzungen, NFS-Export, minimale S3-Rechte, Installation, TLS/Reverse Proxy, Härtung |
 | [docs/operations.md](docs/operations.md) | Zeitpläne, Speicherfreigabe, Benachrichtigungen, Updates, Monitoring, Fehlersuche, Umzug |
 | [docs/disaster-recovery.md](docs/disaster-recovery.md) | Wiederherstellung nach Verlust von Container, `/data` oder Master-Key; Restore ohne blobfish |
-| [SECURITY.md](SECURITY.md) | Sicherheitsrichtlinie, Bedrohungsmodell, Kryptografie, Abhängigkeiten |
+| [docs/security.de.md](docs/security.de.md) | Sicherheitsmodell, Bedrohungsmodell, Kryptografie, Abhängigkeiten |
+| [SECURITY.md](SECURITY.md) | Meldeweg für Schwachstellen, unterstützte Versionen (englisch) |
 | [CHANGELOG.md](CHANGELOG.md) | Versionshistorie |
 
 ## FAQ

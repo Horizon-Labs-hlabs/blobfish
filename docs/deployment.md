@@ -154,7 +154,7 @@ Der Proxy muss `Host` unverändert weitergeben (Caddy und Traefik tun das standa
 - [ ] getrennte, minimale S3-Zugangsdaten für Quelle und Ziel
 - [ ] NFS-Export auf die Host-IP beschränkt, eigenes Storage-Netz
 - [ ] Master-Key und Recovery-Kits offline gesichert, getrennt vom Backup; Sicherung in der GUI bestätigt
-- [ ] **Unveränderliche Snapshots auf dem NAS** für den Export aktiviert (ZFS/TrueNAS-Snapshot-Aufgabe, Synology „Immutable Snapshots“ …) mit einer Aufbewahrung, die der blobfish-Host nicht verkürzen kann. Das ist der einzige Schutz, wenn der blobfish-Host selbst kompromittiert wird (siehe [SECURITY.md](../SECURITY.md#bedrohungsmodell-löschen-von-produktivdaten-und-backups)).
+- [ ] **Unveränderliche Snapshots auf dem NAS** für den Export aktiviert (ZFS/TrueNAS-Snapshot-Aufgabe, Synology „Immutable Snapshots“ …) mit einer Aufbewahrung, die der blobfish-Host nicht verkürzen kann. Das ist der einzige Schutz, wenn der blobfish-Host selbst kompromittiert wird (siehe [SECURITY.md](security.de.md#bedrohungsmodell-löschen-von-produktivdaten-und-backups)).
 - [ ] Produktiv-Bucket mit Versionierung bzw. Object Lock; blobfish-Quell-Zugangsdaten ohne Löschrechte
 - [ ] Benachrichtigungen eingerichtet und Testnachricht empfangen; `/healthz/backups` im Monitoring
 - [ ] `BLOBFISH_PROTECT_DAYS` passend zur Reaktionszeit gesetzt (Standard 14 Tage)
