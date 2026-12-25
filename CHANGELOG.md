@@ -6,10 +6,19 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.9] – 2026-12-25
+
 ### Security
+- Base image Alpine 3.25.1 with patched `busybox` and `krb5-libs`: fixes 12 known vulnerabilities in the 0.1.8 image
+  (3 high: CVE-2026-124747, CVE-2026-137717, CVE-2026-144713). blobfish's own code was not affected.
+- New daily workflow `image-scan` scans the published image. So far only freshly built images were scanned, so an
+  outdated release went unnoticed.
 - CI and release workflows no longer keep the GitHub token in the checkout (`persist-credentials: false`).
 - Screenshot tool (development only, not part of the image): `gobwas/ws` 1.6.0 (GO-2026-7150, not reachable).
   CI now also runs govulncheck on this module.
+
+### Changed
+- Dependencies: AWS SDK for Go (`s3` 1.118.1, `smithy-go` 1.29.0), `golang.org/x/crypto` 0.61.0; Syft 1.58.0 for the SBOM.
 
 ## [0.1.8] – 2026-12-13
 
@@ -123,7 +132,8 @@ First public release.
   optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
 - Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.5...v0.1.6
