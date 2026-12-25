@@ -1,0 +1,19 @@
+name: image-scan
+# Scans the image users actually run. ci.yml only scans freshly built images, which already contain
+# the latest Alpine packages, so it cannot notice that the published image has become outdated.
+# A failure means: publish a patch release.
+on:
+  schedule:
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  published:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trivy scan of the latest release (fail on fixable HIGH/CRITICAL)
+        run: >
+          docker run --rm aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --image-src remote --scanners vuln --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed
+          ghcr.io/horizon-labs-hlabs/blobfish:latest

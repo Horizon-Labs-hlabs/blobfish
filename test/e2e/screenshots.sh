@@ -29,5 +29,5 @@ CIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}
 mkdir -p "$ROOT/docs/assets/screenshots"
 docker run --rm --network e2e_default -v "$ROOT/test/e2e/screenshots":/w -w /w -v blobfish-gomod:/go/pkg/mod -v blobfish-gocache:/root/.cache/go-build \
   -v "$ROOT/docs/assets/screenshots":/out -v "$ROOT/web/static":/assets:ro -e CGO_ENABLED=0 \
-  -e CHROME_WS="ws://$CIP:9222/" -e SESSION="$SESSION" -e SNAP="$SNAP" golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 go run .
+  -e CHROME_WS="ws://$CIP:9222/" -e SESSION="$SESSION" -e SNAP="$SNAP" golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa go run .
 mv "$ROOT/docs/assets/screenshots/social-preview.png" "$ROOT/docs/assets/social-preview.png"

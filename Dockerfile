@@ -2,7 +2,7 @@
 # Base images are pinned by digest (multi-arch index); Dependabot keeps them current.
 # The Go stage always runs on the build host and cross-compiles for the target platform
 # (fast multi-arch builds without QEMU emulation of the compiler).
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-mod=readonly
 COPY go.mod go.sum ./
@@ -15,10 +15,10 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main
 
 # Extract only the NFS client helper: the nfs-utils package pulls in python3, rpcbind and
 # server daemons which are neither needed nor wanted in the runtime image.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS nfs
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS nfs
 RUN apk add --no-cache nfs-utils
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata libtirpc libmount libblkid krb5-libs keyutils-libs libcom_err libeconf \
  && addgroup -S -g 10001 blobfish && adduser -S -D -H -u 10001 -G blobfish blobfish \
  && mkdir -p /data /repos /mnt/blobfish /run/blobfish /keys && chmod 700 /keys \
