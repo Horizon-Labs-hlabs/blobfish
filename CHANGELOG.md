@@ -6,6 +6,17 @@ All notable changes to blobfish are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.10] – 2026-12-27
+
+### Security
+- Failed logins by strangers can no longer lock out a user in a browser that has logged in before (signed device
+  cookie, separate counter). Previously anybody who knew the username could block all logins for up to 15 minutes at a
+  time. The second factor has its own counter.
+- IPv6 clients are throttled per /64 network instead of per address.
+- `BLOBFISH_APP_UID`/`BLOBFISH_APP_GID` out of range are rejected (`4294967296` would have become root), redirects only
+  accept paths of blobfish itself.
+- CI runs golangci-lint including gosec.
+
 ## [0.1.9] – 2026-12-25
 
 ### Security
@@ -132,7 +143,8 @@ First public release.
   optional TOTP, CSRF protection, strict CSP, HTTPS, non-root app with privilege-separated mount helper.
 - Releases: multi-arch images (amd64/arm64) on GHCR, cosign signatures, provenance and SBOM.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Horizon-Labs-hlabs/blobfish/compare/v0.1.6...v0.1.7
