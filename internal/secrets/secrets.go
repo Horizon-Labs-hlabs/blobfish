@@ -77,7 +77,7 @@ func LoadKeyFile(path string) ([]byte, error) {
 	if st.Mode().Perm()&0o007 != 0 {
 		return nil, fmt.Errorf("master key file %s is world-accessible (mode %v); restrict it to 0400/0440", path, st.Mode().Perm())
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // key file configured by the operator
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) {
 			return nil, fmt.Errorf("master key file %s is not readable by root in the container (%w). Use the blobfish-key volume (docker compose run --rm -T blobfish key import < master.key) or, for a host file, make it owned by root with mode 0400; under SELinux, rootless Docker or Docker Desktop host files often stay inaccessible", path, err)
@@ -216,7 +216,7 @@ func seal(key []byte, aad string, pt []byte) ([]byte, error) {
 		return nil, err
 	}
 	ad := append([]byte{formatV1}, aad...)
-	return aead.Seal(out, out[1:1+aead.NonceSize()], pt, ad), nil
+	return aead.Seal(out, out[1:1+aead.NonceSize()], pt, ad), nil //nolint:gosec // false positive: nonce comes from crypto/rand above
 }
 
 func open(key []byte, aad string, ct []byte) ([]byte, error) {
@@ -252,7 +252,7 @@ func WriteKeyFile(path string, key []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o400)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o400) //nolint:gosec // key file configured by the operator
 	if err != nil {
 		return err
 	}

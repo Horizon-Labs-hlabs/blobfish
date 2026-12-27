@@ -30,13 +30,13 @@ func (s *Server) setupForm(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setupSubmit(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	errs := map[string]string{}
-	if d := s.throttle.Blocked("setup:" + clientIP(r)); d > 0 {
+	if d := s.throttle.Blocked("setup:" + ipBucket(clientIP(r))); d > 0 {
 		errs["token"] = "Zu viele Versuche – bitte warten."
 	}
 	token := strings.TrimSpace(r.FormValue("token"))
 	if subtle.ConstantTimeCompare([]byte(token), []byte(s.A.SetupToken)) != 1 || s.A.SetupToken == "" {
 		errs["token"] = "Setup-Token ungültig (siehe Container-Log)."
-		s.throttle.Fail("setup:" + clientIP(r))
+		s.throttle.Fail("setup:" + ipBucket(clientIP(r)))
 	}
 	user := strings.TrimSpace(r.FormValue("username"))
 	if !usernameRe.MatchString(user) {
@@ -87,6 +87,7 @@ func (s *Server) setupSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", 500)
 		return
 	}
+	s.rememberDevice(w, r, u)
 	s.redirect(w, r, "/")
 }
 
@@ -98,18 +99,21 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := strings.TrimSpace(r.FormValue("username"))
 	pw := r.FormValue("password")
-	ipKey, userKey := "ip:"+clientIP(r), "user:"+strings.ToLower(user)
-	if d := s.throttle.Blocked(ipKey, userKey); d > 0 {
+	u, err := s.A.Store.UserByName(ctx, user)
+	if err != nil {
+		u = nil
+	}
+	keys := s.loginKeys(r, user, u)
+	if d := s.throttle.Blocked(keys...); d > 0 {
 		s.render(w, r, "login", &Page{Title: "Anmelden", Bare: true, Errors: map[string]string{"form": "Zu viele Fehlversuche. Bitte in " + d.Round(time.Second).String() + " erneut versuchen."}, Form: url.Values{"username": {user}}})
 		return
 	}
-	u, err := s.A.Store.UserByName(ctx, user)
 	hash := ""
-	if err == nil {
+	if u != nil {
 		hash = u.PwHash
 	}
-	if !auth.VerifyPassword(hash, pw) || err != nil {
-		s.throttle.Fail(ipKey, userKey)
+	if !auth.VerifyPassword(hash, pw) || u == nil {
+		s.throttle.Fail(keys...)
 		s.A.Store.Audit(ctx, user, clientIP(r), "login_failed", "")
 		s.render(w, r, "login", &Page{Title: "Anmelden", Bare: true, Errors: map[string]string{"form": "Benutzername oder Passwort falsch."}, Form: url.Values{"username": {user}}})
 		return
@@ -123,7 +127,8 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/login/totp")
 		return
 	}
-	s.throttle.Success(ipKey, userKey)
+	s.throttle.Success(keys...)
+	s.rememberDevice(w, r, u)
 	s.A.Store.Audit(ctx, u.Username, clientIP(r), "login", "")
 	s.redirect(w, r, "/")
 }
@@ -143,8 +148,10 @@ func (s *Server) totpSubmit(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/login")
 		return
 	}
-	ipKey, userKey := "ip:"+clientIP(r), "user:"+strings.ToLower(u.Username)
-	if d := s.throttle.Blocked(ipKey, userKey); d > 0 {
+	// Own counter: only somebody who already passed the password step gets here, so failed logins
+	// by strangers must not block the second step.
+	key := "totp:" + strings.ToLower(u.Username)
+	if d := s.throttle.Blocked(key); d > 0 {
 		s.render(w, r, "totp", &Page{Title: "Zwei-Faktor-Code", Bare: true, Errors: map[string]string{"form": "Zu viele Fehlversuche. Bitte in " + d.Round(time.Second).String() + " erneut versuchen."}})
 		return
 	}
@@ -160,12 +167,13 @@ func (s *Server) totpSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
-		s.throttle.Fail(ipKey, userKey)
+		s.throttle.Fail(key)
 		s.A.Store.Audit(ctx, u.Username, clientIP(r), "totp_failed", "")
 		s.render(w, r, "totp", &Page{Title: "Zwei-Faktor-Code", Bare: true, Errors: map[string]string{"form": "Code ungültig."}})
 		return
 	}
-	s.throttle.Success(ipKey, userKey)
+	s.throttle.Success(append(s.loginKeys(r, u.Username, u), key)...)
+	s.rememberDevice(w, r, u)
 	_ = s.A.Store.CompleteMFA(ctx, se.IDHash)
 	// rotate session id after MFA step
 	if err := s.startSession(w, r, u, false); err != nil {
@@ -202,7 +210,7 @@ func (s *Server) unlockSubmit(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "unlock", &Page{Title: "Entsperren", Bare: true, Errors: map[string]string{"form": "Key-Datei-Modus: Bitte Key-Datei bereitstellen und Container neu starten."}})
 		return
 	}
-	key := "unlock:" + clientIP(r)
+	key := "unlock:" + ipBucket(clientIP(r))
 	if d := s.throttle.Blocked(key); d > 0 {
 		s.render(w, r, "unlock", &Page{Title: "Entsperren", Bare: true, Errors: map[string]string{"form": "Zu viele Fehlversuche. Bitte in " + d.Round(time.Second).String() + " erneut versuchen."}})
 		return
@@ -290,7 +298,7 @@ func (s *Server) settingsPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pw != r.FormValue("password2") {
-		s.settingsPage(w, r, &settingsData{}, map[string]string{"password2": "Passwörter stimmen nicht überein"})
+		s.settingsPage(w, r, &settingsData{}, map[string]string{"password2": "Passwörter stimmen nicht überein"}) //nolint:gosec // form message, not a credential
 		return
 	}
 	h, _ := auth.HashPassword(pw)
@@ -302,6 +310,7 @@ func (s *Server) settingsPassword(w http.ResponseWriter, r *http.Request) {
 	// all sessions were invalidated; start a fresh one
 	u.PwHash = h
 	_ = s.startSession(w, r, u, false)
+	s.rememberDevice(w, r, u)
 	s.redirect(w, r, "/settings")
 }
 

@@ -119,11 +119,11 @@ func runStart() error {
 	if err != nil {
 		return err
 	}
-	child := exec.Command(self, "serve")
+	child := exec.Command(self, "serve") //nolint:gosec // own executable
 	child.Stdout, child.Stderr, child.Stdin = os.Stdout, os.Stderr, os.Stdin
 	child.Env = os.Environ()
 	child.SysProcAttr = &syscall.SysProcAttr{
-		Credential: &syscall.Credential{Uid: uint32(cfg.AppUID), Gid: uint32(cfg.AppGID), Groups: []uint32{uint32(cfg.AppGID)}},
+		Credential: &syscall.Credential{Uid: uint32(cfg.AppUID), Gid: uint32(cfg.AppGID), Groups: []uint32{uint32(cfg.AppGID)}}, //nolint:gosec // range checked in config.Load
 		Pdeathsig:  syscall.SIGTERM,
 	}
 	// When the master key comes from a root-only Docker secret, hand it to the child via a
@@ -162,7 +162,7 @@ func runStart() error {
 		log.Info("shutting down")
 		_ = child.Process.Signal(syscall.SIGTERM)
 		select {
-		case <-waitErr:
+		case <-waitErr: //nolint:errcheck // stopped on request, exit status is irrelevant
 		case <-time.After(60 * time.Second):
 			_ = child.Process.Kill()
 		}
@@ -171,7 +171,7 @@ func runStart() error {
 	case err = <-mdErr:
 		log.Error("mountd failed", "err", err)
 		_ = child.Process.Signal(syscall.SIGTERM)
-		<-waitErr
+		<-waitErr //nolint:errcheck // the mountd error is reported
 	}
 	md.UnmountAll()
 	if err != nil {

@@ -34,11 +34,13 @@ const (
 
 // Server is the HTTP handler.
 type Server struct {
-	A        *app.App
-	Log      *slog.Logger
-	pages    map[string]*template.Template
-	throttle *auth.Throttle
-	static   http.Handler
+	A            *app.App
+	Log          *slog.Logger
+	pages        map[string]*template.Template
+	throttle     *auth.Throttle
+	deviceMu     sync.Mutex
+	deviceSecret []byte // HMAC key for device cookies, loaded on first use
+	static       http.Handler
 
 	flashMu sync.Mutex
 	flashes map[string][]Flash
@@ -245,7 +247,10 @@ func (s *Server) takeFlash(id string) []Flash {
 }
 
 func (s *Server) redirect(w http.ResponseWriter, r *http.Request, to string) {
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.HasPrefix(to, "/\\") {
+		to = "/" // only paths of this application, never another site
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther) //nolint:gosec // local paths only, see above
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error, back string) {
@@ -348,7 +353,7 @@ func preToken(r *http.Request) string {
 // Routes returns the full handler including middleware.
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	// Monitoring endpoint (e.g. Uptime Kuma): 200 if all backups are healthy, 503 otherwise.
 	// Returns only counts, no details.
 	mux.HandleFunc("GET /healthz/backups", s.healthBackups)
@@ -495,7 +500,7 @@ func (s *Server) withSession(next http.Handler) http.Handler {
 		if sessionFrom(r) == nil && preToken(r) == "" {
 			tok := auth.NewToken()
 			http.SetCookie(w, &http.Cookie{Name: preCookie, Value: tok, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 3600})
-			r.AddCookie(&http.Cookie{Name: preCookie, Value: tok})
+			r.AddCookie(&http.Cookie{Name: preCookie, Value: tok}) //nolint:gosec // request cookie, attributes only exist in responses
 		}
 		next.ServeHTTP(w, r)
 	})

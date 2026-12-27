@@ -107,7 +107,7 @@ func main() {
 	jar, _ := cookiejar.New(nil)
 	// The test instance uses blobfish's self-signed certificate; we pin nothing here because
 	// this is a throw-away local test environment.
-	client = &http.Client{Jar: jar, Timeout: 5 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // local test only
+	client = &http.Client{Jar: jar, Timeout: 5 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // local test only
 	user, pw := env("BF_USER", "admin"), os.Getenv("BF_PASSWORD")
 	s3ep := env("S3_ENDPOINT", "http://s3:8333")
 
@@ -133,6 +133,23 @@ func main() {
 		resp.Body.Close()
 	}
 	step("CSRF-Schutz greift")
+
+	// A stranger who knows the username is throttled but must not lock out this browser.
+	mine := client
+	strangerJar, _ := cookiejar.New(nil)
+	client = &http.Client{Jar: strangerJar, Timeout: time.Minute, Transport: mine.Transport}
+	for range 6 {
+		h, _ = get("/login")
+		h, _ = post("/login", url.Values{"username": {user}, "password": {"falsches-passwort"}}, csrf(h))
+	}
+	h, _ = post("/login", url.Values{"username": {user}, "password": {pw}}, csrf(h))
+	must(h, "Zu viele Fehlversuche", "throttling of unknown browsers")
+	client = mine
+	h, _ = post("/logout", url.Values{}, tok)
+	h, _ = post("/login", url.Values{"username": {user}, "password": {pw}}, csrf(h))
+	must(h, "Übersicht", "login of a known browser during an attack")
+	tok = csrf(h)
+	step("Fremde Fehlversuche sperren den bekannten Browser nicht aus")
 
 	// S3 connection
 	h, p = post("/connections", url.Values{"name": {"seaweed"}, "endpoint": {s3ep}, "region": {"us-east-1"},

@@ -65,7 +65,7 @@ func VerifyTOTP(secret, code string, now time.Time) (step int64, ok bool) {
 	cur := now.Unix() / totpPeriod
 	for d := -totpSkew; d <= totpSkew; d++ {
 		s := cur + int64(d)
-		if ConstantTimeEqual(hotp(key, uint64(s)), code) {
+		if ConstantTimeEqual(hotp(key, uint64(s)), code) { //nolint:gosec // time step, positive after 1970
 			return s, true
 		}
 	}

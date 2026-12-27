@@ -227,8 +227,8 @@ func Stats(ctx context.Context, rep repo.Repository, path string) (*RepoStats, e
 	}
 	var sfs syscall.Statfs_t
 	if err := syscall.Statfs(path, &sfs); err == nil {
-		st.FreeBytes = int64(sfs.Bavail) * int64(sfs.Bsize)
-		st.TotalBytes = int64(sfs.Blocks) * int64(sfs.Bsize)
+		st.FreeBytes = int64(sfs.Bavail) * int64(sfs.Bsize)  //nolint:gosec // file system sizes fit into int64
+		st.TotalBytes = int64(sfs.Blocks) * int64(sfs.Bsize) //nolint:gosec // file system sizes fit into int64
 	}
 	return st, nil
 }

@@ -3,7 +3,7 @@ package s3fs
 import (
 	"bytes"
 	"context"
-	"crypto/md5" //nolint:gosec
+	"crypto/md5"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -23,7 +23,7 @@ import (
 func TestReadResumesInterruptedTransfer(t *testing.T) {
 	data := make([]byte, 3<<20)
 	_, _ = rand.Read(data)
-	sum := md5.Sum(data) //nolint:gosec
+	sum := md5.Sum(data)
 	etag := `"` + hex.EncodeToString(sum[:]) + `"`
 	var gets atomic.Int64
 

@@ -75,7 +75,7 @@ func DecodeSegment(name string) (string, error) {
 		if hi < 0 || lo < 0 {
 			return "", ErrBadName
 		}
-		b.WriteByte(byte(hi<<4 | lo))
+		b.WriteByte(byte(hi<<4 | lo)) //nolint:gosec // two hex digits, 0-255
 		i += 2
 	}
 	return b.String(), nil

@@ -52,7 +52,8 @@ The security model below is also available [in German](docs/security.de.md).
 - First-time setup only with the setup token from the container log, so nobody else can take over the instance.
 - Cookies: `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Strict`. A new session ID is issued after login and after 2FA; sessions end after inactivity or a maximum lifetime.
 - CSRF token for every state-changing request, plus checks of `Sec-Fetch-Site` and `Origin`.
-- Throttling with exponential backoff for login, TOTP, unlocking and password re-entry.
+- Throttling with exponential backoff (up to 15 minutes) for login, TOTP, unlocking and password re-entry. Logins are limited per client address and per username.
+- A browser that has logged in before is throttled separately (signed cookie, valid for 180 days, invalidated by a password change), so strangers cannot lock out the real user with failed logins. The cookie does not replace password or TOTP.
 - The password must be entered again to: download the recovery kit, remove a repository, disable TOTP.
 - CSP `default-src 'none'; script-src 'self'; style-src 'self'`, no inline scripts and no third-party scripts. All output is escaped for its context (`html/template`). S3 keys are treated as hostile input.
 - Backed-up files are only served as `application/octet-stream` downloads and never rendered in the app's origin.

@@ -517,7 +517,7 @@ func (r *reader) open() error {
 	r.body = out.Body
 	if r.pos == 0 {
 		if x, ok := simpleETag(r.f.meta.ETag); ok {
-			r.md5, r.md5x = md5.New(), x //nolint:gosec
+			r.md5, r.md5x = md5.New(), x //nolint:gosec // S3 ETag, transfer integrity
 		}
 	}
 	return nil

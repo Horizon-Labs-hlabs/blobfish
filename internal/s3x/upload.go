@@ -91,7 +91,7 @@ func (u *Uploader) putSingle(ctx context.Context, bucket, key string, r io.Reade
 	}
 	applyMetaPut(in, meta)
 	if u.Compat {
-		sum := md5.Sum(buf) //nolint:gosec
+		sum := md5.Sum(buf) //nolint:gosec // Content-MD5 header
 		in.ContentMD5 = aws.String(base64.StdEncoding.EncodeToString(sum[:]))
 	} else {
 		sum := sha256.Sum256(buf)
@@ -146,7 +146,7 @@ func (u *Uploader) putMultipart(ctx context.Context, bucket, key string, r io.Re
 		}
 		cp := types.CompletedPart{PartNumber: aws.Int32(pn)}
 		if u.Compat {
-			sum := md5.Sum(buf[:n]) //nolint:gosec
+			sum := md5.Sum(buf[:n]) //nolint:gosec // Content-MD5 header
 			pin.ContentMD5 = aws.String(base64.StdEncoding.EncodeToString(sum[:]))
 		} else {
 			sum := sha256.Sum256(buf[:n])

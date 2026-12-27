@@ -1,0 +1,32 @@
+# golangci-lint runs in CI (.github/workflows/ci.yml). Locally: make lint
+# Exceptions for single findings are //nolint comments with a reason at the line itself.
+version: "2"
+run:
+  build-tags: [integration]
+linters:
+  default: standard   # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - gosec
+    - nolintlint
+    - rowserrcheck
+    - sqlclosecheck
+  settings:
+    gosec:
+      excludes: [G104]   # unhandled errors: covered by errcheck
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    staticcheck:
+      checks: ["all", "-ST1000", "-ST1003", "-ST1005", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF1001"]   # ST1005: GUI messages are German sentences
+    errcheck:
+      exclude-functions:
+        - (*database/sql.Tx).Rollback   # the original error is what matters
+  exclusions:
+    presets: [std-error-handling]   # Close, Flush, os.Remove, Setenv ...
+    rules:
+      - path: (_test\.go|^test/e2e/)
+        linters: [bodyclose, errcheck, gosec]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -34,7 +34,8 @@ Englische Fassung und Meldeweg für Schwachstellen: [SECURITY.md](../SECURITY.md
 - Ersteinrichtung nur mit dem Setup-Token aus dem Container-Log, damit niemand anders die Instanz übernehmen kann.
 - Cookies: `__Host-`-Präfix, `Secure`, `HttpOnly`, `SameSite=Strict`. Nach Login und 2FA wird eine neue Session-ID vergeben; die Sessions laufen nach Inaktivität bzw. einer Maximaldauer ab.
 - CSRF-Token für alle zustandsändernden Requests, zusätzlich Prüfung von `Sec-Fetch-Site` und `Origin`.
-- Throttling mit exponentiellem Backoff für Login, TOTP, Entsperren und erneute Passworteingaben.
+- Throttling mit exponentiellem Backoff (bis 15 Minuten) für Login, TOTP, Entsperren und erneute Passworteingaben. Logins sind pro Client-Adresse und pro Benutzername begrenzt.
+- Ein Browser, der sich schon einmal angemeldet hat, wird getrennt gezählt (signiertes Cookie, 180 Tage gültig, durch eine Passwortänderung ungültig). Fremde können den echten Benutzer so nicht durch Fehlversuche aussperren. Das Cookie ersetzt weder Passwort noch TOTP.
 - Erneute Passworteingabe ist nötig für: Recovery-Kit-Download, Entfernen eines Repositories, Deaktivieren von TOTP.
 - CSP `default-src 'none'; script-src 'self'; style-src 'self'`, kein Inline-Script und keine Drittanbieter-Skripte. Alle Ausgaben werden kontextsensitiv escaped (`html/template`). S3-Keys gelten als feindliche Eingabe.
 - Gesicherte Dateien werden nur als `application/octet-stream`-Download ausgeliefert und nie im Origin der App gerendert.

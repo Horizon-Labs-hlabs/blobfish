@@ -88,7 +88,7 @@ func (r *Runner) Enqueue(ctx context.Context, run *store.Run, params any) error 
 	r.mu.Unlock()
 
 	r.wg.Add(1)
-	go r.execute(rctx, run.ID, ar)
+	go r.execute(rctx, run.ID, ar) //nolint:gosec // runs outlive the HTTP request that started them
 	return nil
 }
 

@@ -36,7 +36,7 @@ func Target(root string, id int64) string {
 
 // ListenAndServe serves until ctx is canceled.
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	if err := os.MkdirAll(s.Root, 0o755); err != nil {
+	if err := os.MkdirAll(s.Root, 0o755); err != nil { //nolint:gosec // mount root, must be traversable by the app user
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(s.Socket), 0o750); err != nil {
@@ -124,7 +124,7 @@ func (s *Server) do(req Request) Response {
 		if !IsMounted(target) {
 			return Response{OK: true}
 		}
-		out, err := exec.Command("umount", target).CombinedOutput()
+		out, err := exec.Command("umount", target).CombinedOutput() //nolint:gosec // target is root + numeric id
 		if err != nil {
 			return Response{Error: fmt.Sprintf("umount: %v: %s", err, strings.TrimSpace(string(out)))}
 		}
@@ -134,7 +134,7 @@ func (s *Server) do(req Request) Response {
 		if IsMounted(target) {
 			return Response{OK: true, Mounted: true}
 		}
-		if err := os.MkdirAll(target, 0o755); err != nil {
+		if err := os.MkdirAll(target, 0o755); err != nil { //nolint:gosec // mount point, must be traversable by the app user
 			return Response{Error: err.Error()}
 		}
 		server := req.Server
@@ -143,7 +143,7 @@ func (s *Server) do(req Request) Response {
 		}
 		opts := BuildOptions(req.Version, req.Options)
 		// exec without shell; all inputs validated against strict allow-lists above.
-		cmd := exec.Command("/sbin/mount.nfs4", server+":"+req.Export, target, "-n", "-o", opts)
+		cmd := exec.Command("/sbin/mount.nfs4", server+":"+req.Export, target, "-n", "-o", opts) //nolint:gosec // validated by req.Validate
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			detail := strings.TrimSpace(string(out))
@@ -170,7 +170,7 @@ func (s *Server) UnmountAll() {
 	for _, e := range entries {
 		t := filepath.Join(s.Root, e.Name())
 		if IsMounted(t) {
-			if out, err := exec.Command("umount", t).CombinedOutput(); err != nil {
+			if out, err := exec.Command("umount", t).CombinedOutput(); err != nil { //nolint:gosec // entries of our own mount root
 				s.Log.Warn("unmount on shutdown failed", "target", t, "err", err, "out", string(out))
 			}
 		}

@@ -488,7 +488,7 @@ func (s *Store) SaveJob(ctx context.Context, j *Job) error {
 		if err != nil {
 			return err
 		}
-		defer tx.Rollback() //nolint:errcheck // no-op after commit
+		defer tx.Rollback() // no-op after commit
 		var id int64
 		// never reuse the id of a deleted job: its snapshots are still filed under it
 		if err := tx.QueryRowContext(ctx, `UPDATE job_seq SET last = max(last, (SELECT coalesce(max(id), 0) FROM jobs)) + 1 RETURNING last`).Scan(&id); err != nil {

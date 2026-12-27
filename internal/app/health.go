@@ -18,7 +18,7 @@ import (
 const (
 	MetaNotify          = "notify"
 	MetaNotifyWebhook   = "notify_webhook"
-	MetaNotifySMTPPass  = "notify_smtp_password"
+	MetaNotifySMTPPass  = "notify_smtp_password" //nolint:gosec // name of the setting
 	MetaMasterKeySaved  = "master_key_confirmed"
 	minGrace            = time.Hour
 	verifyStaleMultiple = 2

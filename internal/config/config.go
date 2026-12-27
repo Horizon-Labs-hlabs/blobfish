@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -89,6 +90,11 @@ func Load() (*Config, error) {
 	if (c.TLSCert == "") != (c.TLSKey == "") {
 		return nil, fmt.Errorf("BLOBFISH_TLS_CERT and BLOBFISH_TLS_KEY must be set together")
 	}
+	for k, id := range map[string]int{"BLOBFISH_APP_UID": c.AppUID, "BLOBFISH_APP_GID": c.AppGID} {
+		if id < 0 || id > math.MaxInt32 { // larger values would wrap around, 1<<32 to root
+			return nil, fmt.Errorf("%s=%d is not a valid id", k, id)
+		}
+	}
 	if c.MaxConcurrent < 1 {
 		c.MaxConcurrent = 1
 	}
@@ -149,7 +155,7 @@ func envDuration(k string, def time.Duration) time.Duration {
 // Key file locations: the key volume (recommended) and a Docker secret (alternative).
 const (
 	KeyVolumeFile = "/keys/master.key"
-	KeySecretFile = "/run/secrets/blobfish_master_key"
+	KeySecretFile = "/run/secrets/blobfish_master_key" //nolint:gosec // path, not a secret
 )
 
 // defaultKeyFile prefers BLOBFISH_KEY_FILE, then the key volume, then a Docker secret.
