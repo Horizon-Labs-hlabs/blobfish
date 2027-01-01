@@ -146,9 +146,9 @@ wiederherstellt.
 
 - **Backup-Daten:** kopia-Format v3, AES-256-GCM mit eigenem Schlüssel pro Inhalt (HMAC-SHA256), BLAKE3-256, Reed-Solomon-ECC; zufälliges 256-Bit-Repository-Passwort.
 - **Gespeicherte Secrets** (S3-Keys, Repo-Passwörter, TOTP, Zugangsdaten für Benachrichtigungen): XChaCha20-Poly1305, an Tabelle, Spalte und Zeile gebunden. Der Master-Key liegt in einem root-only Volume und wird per Pipe an die App übergeben – oder per Argon2id aus einer Passphrase abgeleitet (`BLOBFISH_KEY_MODE=passphrase`, Entsperren nach jedem Start).
-- **Login & Web:** Argon2id, optional TOTP-2FA, serverseitige Sessions mit `__Host-`-Cookies (Secure, HttpOnly, SameSite=Strict), CSRF-Token plus Fetch-Metadata-Prüfung, exponentielles Throttling, Audit-Log, erneute Passworteingabe für kritische Aktionen; HTTPS (TLS 1.2+, AEAD-Suiten), HSTS, strikte CSP ohne Inline-Script.
+- **Login & Web:** Argon2id, optional TOTP-2FA, serverseitige Sessions mit `__Host-`-Cookies (Secure, HttpOnly, SameSite=Strict), CSRF-Token plus Fetch-Metadata-Prüfung, exponentielles Throttling (ein Browser, der sich schon angemeldet hat, zählt getrennt, damit Fremde niemanden aussperren können), Audit-Log, erneute Passworteingabe für kritische Aktionen; HTTPS (TLS 1.2+, AEAD-Suiten), HSTS, strikte CSP ohne Inline-Script.
 - **Least Privilege:** Die App läuft als UID 10001 ohne Capabilities; nur ein kleiner Mount-Helper ist root und akzeptiert ausschließlich validierte NFS-Mounts (`nosuid,nodev,noexec,hard` erzwungen); schreibgeschütztes Root-Dateisystem.
-- **Lieferkette:** wenige Abhängigkeiten, per Digest gepinnte Basis-Images, govulncheck und Trivy in der CI, mit cosign signierte Multi-Arch-Images mit SBOM und Build-Provenance.
+- **Lieferkette:** wenige Abhängigkeiten, per Digest gepinnte Basis-Images, govulncheck, golangci-lint mit gosec und Trivy in der CI, mit cosign signierte Multi-Arch-Images mit SBOM und Build-Provenance.
 
 Details: [Sicherheitsmodell](docs/security.de.md). Sicherheitslücken bitte vertraulich über
 [GitHub Security Advisories](https://github.com/Horizon-Labs-hlabs/blobfish/security/advisories/new) melden.

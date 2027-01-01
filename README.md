@@ -147,9 +147,9 @@ automated **disaster-recovery test** that rebuilds an instance from the reposito
 
 - **Backup data:** kopia format v3, AES-256-GCM with per-content keys (HMAC-SHA256), BLAKE3-256, Reed-Solomon ECC; 256-bit random repository password.
 - **Stored secrets** (S3 keys, repository passwords, TOTP, notification credentials): XChaCha20-Poly1305 bound to table/column/row. The master key lives in a root-only volume and is handed to the app via a pipe — or is derived from a passphrase with Argon2id (`BLOBFISH_KEY_MODE=passphrase`, unlock after every start).
-- **Login & web:** Argon2id passwords, optional TOTP 2FA, server-side sessions with `__Host-` cookies (Secure, HttpOnly, SameSite=Strict), CSRF tokens + Fetch-Metadata checks, exponential login throttling, audit log, password re-auth for critical actions; HTTPS (TLS 1.2+, AEAD suites), HSTS, strict CSP without inline scripts.
+- **Login & web:** Argon2id passwords, optional TOTP 2FA, server-side sessions with `__Host-` cookies (Secure, HttpOnly, SameSite=Strict), CSRF tokens + Fetch-Metadata checks, exponential login throttling (a browser that has logged in before is counted separately, so strangers cannot lock out a user), audit log, password re-auth for critical actions; HTTPS (TLS 1.2+, AEAD suites), HSTS, strict CSP without inline scripts.
 - **Least privilege:** the app runs as UID 10001 without capabilities; a tiny root helper accepts only validated NFS mount requests (`nosuid,nodev,noexec,hard` enforced); read-only root filesystem.
-- **Supply chain:** few dependencies, digest-pinned base images, govulncheck + Trivy in CI, cosign-signed multi-arch images with SBOM and build-provenance attestation.
+- **Supply chain:** few dependencies, digest-pinned base images, govulncheck, golangci-lint with gosec and Trivy in CI, cosign-signed multi-arch images with SBOM and build-provenance attestation.
 
 Details: [SECURITY.md](SECURITY.md). Please report vulnerabilities privately via
 [GitHub Security Advisories](https://github.com/Horizon-Labs-hlabs/blobfish/security/advisories/new).
